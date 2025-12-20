@@ -1,0 +1,337 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------------------------------------------------------------------------
+   Global — typography, background and base colors
+   --------------------------------------------------------------------------- */
+:root{
+  --brand: #1d469f;      /* primary blue */
+  --brand-600: #000000;
+  --muted: #6b7280;
+  --bg: #f8fafc;        /* slate-50 */
+  --text: rgb(15 23 42); /* slate-900 */
+}
+
+html, body {
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  line-height: 1.35;
+}
+
+/* ---------------------------------------------------------------------------
+   Components — cards, inputs, buttons (Tailwind helpers + custom polish)
+   --------------------------------------------------------------------------- */
+.card { @apply rounded-2xl border shadow-sm bg-white; }
+.input { @apply w-full border rounded-lg px-3 py-2 bg-white; box-sizing: border-box; }
+
+/* Buttons: keep Tailwind utilities but avoid @apply of `border` (prevents circular dependency) */
+.btn {
+  /* Tailwind utilities via @apply (no `border` here) */
+  @apply px-3 py-2 rounded-lg;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  transition: all 120ms ease;
+  cursor: pointer;
+  /* explicit CSS border (avoid @apply border) */
+  border: 1px solid rgba(15,23,42,0.06);
+  background: transparent;
+  box-sizing: border-box;
+  /* ADD THIS TO REMOVE UNDERLINE */
+  text-decoration: none !important;
+}
+.btn:focus { outline: 3px solid rgba(37,99,235,0.12); outline-offset: 2px; }
+
+/* Primary action (keeps using @apply safe utilities) */
+.btn-primary {
+  color: white;
+  background: var(--brand);
+  border-color: #1D47A1;
+  box-shadow: 0 6px 18px rgba(37,99,235,0.08);
+  /* ADD THIS TO REMOVE UNDERLINE */
+  text-decoration: none !important;
+}
+.btn-primary:hover { 
+  filter: brightness(0.96); 
+  transform: translateY(-1px); 
+  /* ADD THIS TO REMOVE UNDERLINE ON HOVER */
+  text-decoration: none !important;
+}
+.btn-primary:active { transform: translateY(0); filter: brightness(0.92); }
+.btn-primary:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+/* Secondary / plain button variant (your HTML often uses `class="btn border"` - this targets that combo) */
+.btn.border {
+  background: white;
+  /* ADD THIS TO REMOVE UNDERLINE */
+  text-decoration: none !important;
+}
+
+/* Danger */
+.btn-danger { 
+  color: white; 
+  background: #ef4444; 
+  border-color: rgba(239,68,68,0.9);
+  /* ADD THIS TO REMOVE UNDERLINE */
+  text-decoration: none !important;
+}
+
+.btn:focus { outline: 3px solid rgba(37,99,235,0.12); outline-offset: 2px; }
+
+/* Primary action */
+.btn-primary {
+  color: white;
+  background: var(--brand);
+  border-color:#1D47A1;
+  box-shadow: 0 6px 18px rgba(37,99,235,0.08);
+  /* ADD THIS TO REMOVE UNDERLINE */
+  text-decoration: none !important;
+}
+.btn-primary:hover { 
+  filter: brightness(0.96); 
+  transform: translateY(-1px); 
+  /* ADD THIS TO REMOVE UNDERLINE ON HOVER */
+  text-decoration: none !important;
+}
+.btn-primary:active { transform: translateY(0); filter: brightness(0.92); }
+.btn-primary:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+/* Secondary / plain buttons */
+.btn.border { 
+  background: white; 
+  /* ADD THIS TO REMOVE UNDERLINE */
+  text-decoration: none !important;
+}
+.btn .icon { display: inline-flex; align-items: center; justify-content: center; }
+
+/* Danger */
+.btn-danger { 
+  color: white; 
+  background: #ef4444; 
+  border-color: rgba(239,68,68,0.9);
+  /* ADD THIS TO REMOVE UNDERLINE */
+  text-decoration: none !important;
+}
+
+/* ADD THIS SECTION TO TARGET ALL BUTTON-LIKE ELEMENTS */
+/* Remove underline from all button elements and links with button classes */
+button, 
+[role="button"],
+a.btn,
+a.btn-primary,
+a.btn-danger,
+a[class*="btn"] {
+  text-decoration: none !important;
+}
+
+/* Remove underline on hover for all button-like elements */
+button:hover, 
+[role="button"]:hover,
+a.btn:hover,
+a.btn-primary:hover,
+a.btn-danger:hover,
+a[class*="btn"]:hover {
+  text-decoration: none !important;
+}
+
+/* subtle helpers */
+.small { font-size: 12px; color: var(--muted); }
+.muted { color: var(--muted); }
+
+/* ---------------------------------------------------------------------------
+   Navigation / header polish
+   --------------------------------------------------------------------------- */
+nav { backdrop-filter: saturate(120%) blur(6px); -webkit-backdrop-filter: saturate(120%) blur(6px); }
+nav a { color: inherit; text-decoration: none; }
+
+/* rounded cards override */
+.rounded-2xl { border-radius: 1rem; }
+
+/* hero mockup shadow */
+.shadow-2xl { box-shadow: 0 6px 30px rgba(2,6,23,0.12); }
+
+/* ---------------------------------------------------------------------------
+   Sticky CTA (bottom-right) — used by Landing.jsx StickyCTA component
+   --------------------------------------------------------------------------- */
+.sticky-cta {
+  position: fixed;
+  right: 20px;
+  bottom: 22px;
+  background: white;
+  border: 1px solid rgba(15,23,42,0.06);
+  padding: 12px 14px;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(2,6,23,0.09);
+  min-width: 320px;
+  max-width: calc(100% - 40px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 80;
+}
+
+/* responsive */
+@media (max-width: 520px) {
+  .sticky-cta {
+    right: 12px;
+    left: 12px;
+    bottom: 14px;
+    min-width: auto;
+    padding: 10px;
+    border-radius: 10px;
+    justify-content: space-between;
+  }
+  .sticky-cta .text-sm { display: none; }
+}
+
+/* hide sticky CTA in print */
+@media print {
+  .sticky-cta { display: none !important; }
+}
+
+/* ---------------------------------------------------------------------------
+   Printable PDF / A4 page rules
+   - Keep everything that will be converted to PDF inside .sheet-wrapper > .paper
+   - .page-footer sits *outside* the bordered paper and will be anchored near
+     the physical page bottom via print rules.
+   --------------------------------------------------------------------------- */
+
+/* A4 wrapper (use when rendering HTML to canvas for PDF) */
+.sheet-wrapper {
+  width: 210mm;             /* A4 width */
+  margin: 10mm auto;        /* center on screen and for print margins */
+  box-sizing: border-box;
+}
+
+/* The actual bordered paper */
+.paper {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14mm;            /* comfortable inner margin */
+  border: 1.2pt solid rgba(31,41,55,0.9); /* dark subtle border for print */
+  border-radius: 6px;
+  background: #ffffff;
+  position: relative;
+  /* Reserve room for footer so content never reaches physical bottom */
+  min-height: calc(297mm - 20mm - 60mm); /* A4 height - top/bottom margin - footer space */
+  page-break-inside: avoid;
+  break-inside: avoid;
+  overflow: visible;
+}
+
+/* Footer printed under the bordered paper */
+.page-footer {
+  box-sizing: border-box;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 8px 10mm;
+  width: 210mm;
+  margin: 8mm auto 0 auto;
+  background: transparent;
+}
+
+/* Print-specific rules */
+@media print {
+  /* explicit page sizing and margins for more predictable output */
+  @page { size: A4; margin: 10mm; }
+
+  html, body { height:100%; margin:0; -webkit-print-color-adjust: exact; }
+
+  /* When printing from browser, ensure wrapper and footer align to page */
+  .sheet-wrapper { margin: 0; }
+
+  .paper {
+    min-height: calc(297mm - 20mm - 60mm);
+    padding: 14mm;
+    border-width: 1.2pt;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  /* Anchor footer close to bottom where printers expect it */
+  .page-footer {
+    position: fixed;
+    left: 10mm;   /* match @page margin */
+    right: 10mm;  /* match @page margin */
+    bottom: 10mm; /* match @page margin */
+    width: calc(100% - 20mm);
+    margin: 0;
+  }
+
+  /* hide UI chrome that shouldn't appear on printed PDF */
+  #controls, .no-print, .sticky-cta, .btn[aria-hidden="true"] { display: none !important; }
+  .page { box-shadow: none !important; }
+  body { background: white !important; }
+}
+
+/* ---------------------------------------------------------------------------
+   Accessibility & small helpers
+   --------------------------------------------------------------------------- */
+.visually-hidden { position: absolute !important; height: 1px; width: 1px; overflow: hidden; clip: rect(1px,1px,1px,1px); white-space: nowrap; }
+
+/* Ultra-small helpers for 400→280px (keep from original file) */
+@media (max-width: 400px) {
+  .btn { padding-left: 0.75rem; padding-right: 0.75rem; height: 2.25rem; font-size: 0.85rem; }
+  .input { padding: 0.5rem 0.6rem; font-size: 0.85rem; }
+  .card { padding: 0.75rem !important; }
+  .hide-400 { display: none !important; }
+  .text-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+@media (max-width: 320px) {
+  .btn { height: 2.125rem; font-size: 0.80rem; }
+  .input { font-size: 0.80rem; }
+  .table-xs td, .table-xs th { padding: 0.4rem; }
+}
+
+/* ---------------------------------------------------------------------------
+   Final tiny polish: link hover, table, blockquote styles
+   --------------------------------------------------------------------------- */
+a { color: inherit; }
+a:hover { color: var(--brand-600); text-decoration: underline; }
+
+/* ADD THIS TO PREVENT BUTTONS FROM SHOWING UNDERLINE */
+/* Override the general link styling for button elements */
+button:hover, 
+[role="button"]:hover,
+a.btn:hover,
+a.btn-primary:hover,
+a.btn-danger:hover,
+a[class*="btn"]:hover {
+  text-decoration: none !important;
+}
+
+.table-small th, .table-small td { font-size: 12px; }
+blockquote { border-left: 4px solid rgba(37,99,235,0.08); padding-left: 12px; color: #0f172a; }
+
+/* premium input */
+.input {
+  @apply w-full border rounded-lg px-3 py-2 bg-white;
+  transition: box-shadow .12s ease, border-color .12s ease;
+  box-shadow: 0 1px 0 rgba(2,6,23,0.02);
+}
+.input:focus {
+  outline: none;
+  border-color: #1D47A1;
+  box-shadow: 0 8px 20px rgba(29,71,161,0.08);
+}
+
+/* subtle card */
+.shadow-2xl {
+  box-shadow: 0 10px 40px rgba(2,6,23,0.08) !important;
+}
+
+/* slightly stronger primary button */
+.btn-primary {
+  background: #1D47A1;
+  border-color: rgba(29,71,161,0.9);
+  color: white;
+  box-shadow: 0 8px 20px rgba(29,71,161,0.08);
+  /* ADD THIS TO REMOVE UNDERLINE */
+  text-decoration: none !important;
+}

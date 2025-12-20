@@ -1,0 +1,42 @@
+Django==4.2.11
+djangorestframework==3.14.0
+djangorestframework-simplejwt==5.2.2
+django-cors-headers==3.13.0
+
+# Celery stack (last compatible with python 3.8)
+celery==5.3.6
+kombu==5.3.6
+amqp==5.1.1
+billiard==4.1.0
+vine==5.0.0
+
+# Server
+gunicorn==20.1.0
+whitenoise==6.6.0
+
+# Database
+psycopg2-binary==2.9.7
+
+# Auth / tokens
+PyJWT==2.8.0
+
+# Utils
+python-dateutil==2.9.0.post0
+python-dotenv==1.0.0
+six==1.16.0
+sqlparse==0.4.4
+typing_extensions==4.8.0
+tzdata==2023.3
+packaging==23.2
+
+# Pillow (last version that supports python 3.8)
+Pillow==9.5.0
+
+# CLI utils
+click==8.1.7
+click-didyoumean==0.3.0
+click-plugins==1.1.1
+click-repl==0.3.0
+
+prompt_toolkit==3.0.43
+wcwidth==0.2.10

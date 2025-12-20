@@ -1,0 +1,184 @@
+INVOICE-BUILDER
+
+
+POSTGRES_DB=Subrat_database
+POSTGRES_USER=Subrat1
+POSTGRES_PASSWORD='Subrat@2003'
+POSTGRES_HOST=localhost
+POSTGRES_PORT=5432
+
+
+9a=ivg#jc6t4a@b2x-ji$^*7z$lx=a)8h%%didj(r#yt2rz3vv
+django secret key
+
+ssh sammy@139.59.77.118
+OLsbd!@#45b
+ 
+                                                                                
+server {
+    listen 80;
+    server_name 139.59.77.118;
+
+    location / {
+        proxy_pass http://127.0.0.1:3100;   # Your React/Node frontend
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_cache_bypass $http_upgrade;
+    }
+}
+
+
+# Obtain JWT access + refresh
+curl -v --unix-socket /run/invoice-backend/invoice-backend.sock \
+  -H "Host: 139.59.77.118" \
+  -H "Content-Type: application/json" \
+  -d '{"username":"<Subrat1>", "password":"<Subrat@2003>"}' \
+  http://localhost/api/token/
+
+
+
+
+
+ 
+**command to check the nginx file 
+
+ sudo nano /etc/nginx/sites-enabled/invoice-backend
+ 
+
+**command to restart the backend 
+
+sudo systemctl restart invoice-backend.service
+
+
+**command to reload the ngnix 
+
+sudo systemctl reload nginx
+
+
+
+
+
+
+
+**commands to deploy updated frontend---------------------------------------------
+
+**in the locally
+
+-- inside root dir 
+npm run build
+
+scp -r dist sammy@139.59.77.118:/home/sammy/projects/invoice-backend/frontend/dist-new
+
+**in the server 
+
+cd /home/sammy/projects/invoice-backend/frontend
+mv dist dist-backup-$(date +%Y%m%d-%H%M%S) 2>/dev/null || true
+mv dist-new dist
+sudo chown -R sammy:www-data /home/sammy/projects/invoice-backend/frontend/dist
+sudo find /home/sammy/projects/invoice-backend/frontend/dist -type d -exec chmod 755 {} \;
+sudo find /home/sammy/projects/invoice-backend/frontend/dist -type f -exec chmod 644 {} \;
+sudo nginx -t && sudo systemctl reload nginx
+
+** productionbackend dir
+
+cd /home/sammy/projects/invoice-backend/backend
+
+
+
+**commands to redeploy the backend-----------------------------------------------------
+
+** In the locally **
+
+tar --exclude='.env' -czvf Sbackend.tar.gz Sbackend
+
+scp Sbackend.tar.gz sammy@139.59.77.118:/home/sammy/projects/invoice-backend/
+
+
+** In the server **
+
+cd ~/projects/invoice-backend
+
+mv backend backend_old_$(date +%s)
+ 
+** extract the new tar
+
+tar -xzvf Sbackend.tar.gz
+
+** rename extracted folder to 'backend'
+
+mv Sbackend backend
+
+** Install requirements & migrate database
+
+cd ~/projects/invoice-backend/backend
+
+** activate virtual environment (if venv is inside backend/)
+
+source venv/bin/activate
+
+pip install -r requirements.txt
+
+python manage.py makemigrations
+
+python manage.py migrate
+
+python manage.py collectstatic --noinput
+
+** when you're done:
+
+sudo systemctl restart invoice-backend.service
+
+sudo systemctl restart nginx
+
+** If you want to double-check Gunicorn is happy:
+
+	sudo systemctl status invoice-backend.service
+
+**Verify deployment
+
+curl -I https://invoice.diracai.com/api/token/
+ 
+
+________________________________Git Deployment__________________________________
+
+***steps to deploy it from the scratch***
+
+git init  (This makes it a git project.)
+
+git add .
+
+git commit -m "Initial import: frontend + backend"
+
+git remote add origin https://github.com/<username>/invoice-project.git (at this link pstae the repo url)
+
+git remote -v
+
+git branch -M main
+
+git push -u origin main
+
+Username: your GitHub username (subuu2003)
+
+Password: your GitHub Personal Access Token (PAT) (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)
+
+
+***Update the project to the server***
+
+
+
+git add .
+git commit -m "sdads"
+git push origin main
+
+
+
+
+
+
+
+
+
+
+
