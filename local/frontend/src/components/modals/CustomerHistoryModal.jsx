@@ -20,6 +20,10 @@ export default function CustomerHistoryModal({
   onPageSizeChange = () => {},
   fetchCustomerInvoices = () => {},
 }) {
+
+    console.log("📄 HISTORY MODAL — PAGE =", invoices?.pagination?.currentPage);
+  console.log("📦 ROW COUNT =", invoices?.data?.length);
+  console.log("🔖 FIRST INVOICE =", invoices?.data?.[0]?.invoice_number);
   const navigate = useNavigate();
   const page = invoices.pagination || { currentPage: 1, pageSize: 10, totalItems: 0, totalPages: 1 };
 
@@ -40,15 +44,34 @@ export default function CustomerHistoryModal({
     }
   }
 
-  function handleSortField(e) {
-    setHistorySort((prev) => ({ ...prev, field: e.target.value }));
-    fetchCustomerInvoices();
-  }
+function handleSortField(e) {
+  const newField = e.target.value;
 
-  function toggleDir() {
-    setHistorySort((prev) => ({ ...prev, dir: prev.dir === "asc" ? "desc" : "asc" }));
-    fetchCustomerInvoices();
-  }
+  setHistorySort((prev) => ({ 
+    ...prev, 
+    field: newField 
+  }));
+
+  fetchCustomerInvoices({
+  page: invoices.pagination.currentPage,
+  page_size: invoices.pagination.pageSize,
+});
+
+}
+function toggleDir() {
+  const newDir = historySort.dir === "asc" ? "desc" : "asc";
+
+  setHistorySort((prev) => ({ 
+    ...prev, 
+    dir: newDir 
+  }));
+
+  fetchCustomerInvoices({
+    page: invoices?.pagination?.currentPage,
+    pageSize: invoices?.pagination?.pageSize,
+    sort: { ...historySort, dir: newDir }
+  });
+}
 
   const isInvoiceOverdue = (inv) => {
     if (!inv.due_date || inv.paid) return false;
@@ -198,7 +221,7 @@ export default function CustomerHistoryModal({
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       className="px-3 py-2 text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors duration-200 flex items-center justify-center gap-1"
-                      onClick={() => onNavigate(`/invoice/${inv.id}`)}
+                      onClick={() => onNavigate(`/history?view=split&invoice=${inv.id}`)}
                     >
                       <FiEye className="w-3 h-3" /> View
                     </button>
@@ -282,7 +305,7 @@ export default function CustomerHistoryModal({
                         <div className="flex items-center gap-2">
                           <button
                             className="p-2 text-gray-600 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors duration-200"
-                            onClick={() => onNavigate(`/invoice/${inv.id}`)}
+                            onClick={() => onNavigate(`/history?view=split&invoice=${inv.id}`)}
                             title="View Invoice"
                           >
                             <FiEye className="w-4 h-4" />

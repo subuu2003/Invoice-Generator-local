@@ -69,6 +69,20 @@ function fallbackRupeesInWords(n) {
   return parts.join(" ") + " Rupees";
 }
 
+/* ---------- Date formatting (DD-MM-YYYY) ---------- */
+function formatDateForDisplay(dateString) {
+  if (!dateString) return "";
+  
+  try {
+    const [year, month, day] = dateString.split('-');
+    if (!year || !month || !day) return dateString;
+    return `${day}-${month}-${year}`;
+  } catch (error) {
+    console.error("Error formatting date:", error);
+    return dateString;
+  }
+}
+
 function DefaultTemplate({
   data,
   profile = {},
@@ -82,14 +96,19 @@ function DefaultTemplate({
   showTotals = true,
   startIndex = 0,
   rupeesInWords = null,
+  paymentInfo = { paid_amount: 0, outstanding_amount: 0 },
+  showHeader = true,
 }) {
   const rupeesToWords = rupeesInWords || fallbackRupeesInWords;
   const taxTypes = data.taxTypes || {};
-  const cgstTotal = perLineTax.reduce((s, t) => s + (t.cgst || 0), 0);
-  const sgstTotal = perLineTax.reduce((s, t) => s + (t.sgst || 0), 0);
-  const igstTotal = perLineTax.reduce((s, t) => s + (t.igst || 0), 0);
-  const utgstTotal = perLineTax.reduce((s, t) => s + (t.utgst || 0), 0);
-  const gstTotal = perLineTax.reduce((s, t) => s + (t.gstTotal || 0), 0);
+  
+  // Calculate totals from perLineTax for current page items only
+  const currentPageTax = perLineTax.slice(startIndex, startIndex + data.items.length);
+  const cgstTotal = currentPageTax.reduce((s, t) => s + (t.cgst || 0), 0);
+  const sgstTotal = currentPageTax.reduce((s, t) => s + (t.sgst || 0), 0);
+  const igstTotal = currentPageTax.reduce((s, t) => s + (t.igst || 0), 0);
+  const utgstTotal = currentPageTax.reduce((s, t) => s + (t.utgst || 0), 0);
+  const gstTotal = currentPageTax.reduce((s, t) => s + (t.gstTotal || 0), 0);
 
   const discountAmt =
     data.discountMode === "AMOUNT"
@@ -130,40 +149,134 @@ function DefaultTemplate({
 
   const displayAddress = address || "Address not provided";
 
-  const style = `
- .template-default { 
-  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; 
-  color: #000000ff; 
-  background: transparent;
+  
+/* ================= PDF / EXPORT ================= */
+const style = `
+/* ================= PDF / EXPORT ================= */
+.invoice-page.export {
+  width: 210mm;
+  min-height: 297mm;
+  height: auto;
+  background: #fff;
+  position: fixed;
+  padding: 10mm; /* Outer padding: space between page edge and border */
+  box-sizing: border-box;
 }
 
-.template-default * { 
-  box-sizing: border-box; 
-  margin: 0; 
-  padding: 0; 
-}
-
-.template-default .page-inner {
-  display: block;
+/* Main wrapper with border */
+.invoice-page.export .border-container {
   width: 100%;
-  /* IMPORTANT: allow content to grow onto next pages */
-  overflow: visible;
-  padding: 6px;
+  min-height: calc(297mm - 20mm - 20px); /* Account for 10mm top + 10mm bottom outer padding + footer space */
+  height: auto;
+  box-sizing: border-box;
+  position: relative;
+  border: 0.5mm solid #000;
 }
+
+/* Fixed inner padding for all content */
+.invoice-page.export .content-wrapper {
+  width: 100%;
+  min-height: calc(297mm - 22mm - 20px); /* Account for outer padding + border + footer space */
+  height: 100%;
+  box-sizing: border-box;
+  padding: 0mm; /* Inner padding: space between border and content */
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* Ensure proper spacing for content area */
+.invoice-page.export .main-content {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* FOOTER - OUTSIDE BORDER (in the outer padding area) */
+.template-default .footer-area {
+  position: absolute;
+  bottom: 17px; /* Position at the very bottom of the page */
+  left: 10mm; /* Match outer padding */
+  right: 10mm; /* Match outer padding */
+  text-align: center;
+  padding: 4px 0;
+  z-index: 10;
+  border-top: none !important;
+}
+
+.invoice-page.preview .footer-area {
+  display: none !important;
+}
+
+/* Page number - keep inside border */
+.template-default .page-number {
+  position: absolute;
+  bottom: 1mm; /* Align with bottom inner padding */
+  right: 1mm; /* Align with right inner padding */
+  font-size: 10px;
+  color: #666 !important;
+  z-index: 20;
+}
+
+/* Fix for preview mode - EXACT A4 SIMULATION */
+.invoice-page.preview {
+  width: 210mm; /* Fixed A4 width */
+  height: auto;
+  min-height: 297mm; /* Fixed A4 height */
+  overflow: visible;
+  background: white;
+  margin: 20px auto; /* Center on screen with some margin */
+  margin-left: 0px;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 1); /* Optional: add shadow for realism */
+}
+
+/* Main wrapper with border - FOR PREVIEW */
+.invoice-page.preview .border-container {
+  width: 100%;
+  min-height: calc(297mm - 20mm - 20px); /* Match export calculation */
+  height: auto;
+  box-sizing: border-box;
+  position: relative;
+  border: 0.5mm solid #000;
+  margin: 10mm; /* Outer padding */
+}
+
+/* Fixed inner padding for all content - FOR PREVIEW */
+.invoice-page.preview .content-wrapper {
+  width: 100%;
+  min-height: calc(297mm - 22mm - 20px); /* Match export calculation */
+  height: 100%;
+  box-sizing: border-box;
+  padding: 0mm; /* Inner padding for content */
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.template-default .company-name { 
+  font-size: 14px; 
+  font-weight: 700; 
+  margin-top: 4px;
+}
+  
 
 /* Header */
 .template-default .header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   width: 100%;
-  padding-bottom: 2px;
+  padding-bottom: 8px;
+  margin-bottom: 4px;
 }
 
 .template-default .logo-box {
-  width: 150px;
-  height: 150px;
-  border-radius: 6px;
+  width: 130px;
+  height: 130px;
+  padding: 4px;
+  margin-bottom: -12px;
+  border-radius: 4px;
   overflow: hidden;
   display:flex; 
   align-items:center; 
@@ -173,46 +286,42 @@ function DefaultTemplate({
 }
 
 .template-default .company-name { 
-  font-size: 17px; 
+  font-size: 14px; 
   font-weight: 700; 
+  margin-bottom: 4px;
 }
 
 .template-default .meta-title {
-  font-size: 32px;
-  font-weight: 900;
-  margin-top: 85px;
-  text-align: right;
+  font-size: 28px;
+  font-weight: 500;
+  margin-top: 20mm;
+  margin-right: 3mm;
 }
 
-/* Address Boxes (Invoice Details + Place of Supply) */
+/* Address Boxes */
 .template-default .addresses { 
   display:flex; 
   gap:0; 
-  margin-bottom:0; 
+  margin-bottom: 0px; 
 }
 
 .template-default .addr-box { 
   flex:1; 
-  border-top: 1px solid #000;      /* top line */
-  border-bottom: 1px solid #000;   /* bottom line */
-  padding: 8px; 
-  min-height:72px; 
+  border-top: 1px solid #000;
+  border-bottom: 1px solid #000;
+  padding: 8px 6px;
+  min-height: 70px; 
 }
 
-/* center vertical line only */
 .template-default .addr-box:first-child {
   border-right: 1px solid #000;
 }
-.template-default .addr-box:last-child {
-  border-right: none;
-}
 
-/* label + inner separator line */
 .template-default .addr-box .label {
   display: block;
   font-weight:700;
-  font-size:12px;
-  margin-bottom:1px;
+  font-size:10px;
+  margin-bottom: 4px;
   position: relative;
 }
 
@@ -220,39 +329,37 @@ function DefaultTemplate({
   content: "";
   display: block;
   border-bottom:1px solid #000;
-  margin-top:12px;
-  margin-left: -8px;
-  margin-right: -8px;
+  margin-top: 6px;
+  margin-left: -6px;
+  margin-right: -6px;
 }
 
 /* Bill & Ship To */
 .template-default .two-col-box {
   display: flex;
   width: 100%;
-  border-top: none;                 /* joins with addr-box bottom */
+  border-top: none;
   border-bottom: 1px solid #000;
-  border-left: none;
-  border-right: none;
-  background: #fff;
+  background: #ffffffff;
+  margin-bottom: -8px;
 }
 
 .template-default .two-col-box .col {
   flex: 1;
-  padding: 10px;
-  border-right: 1px solid #000;     /* center vertical line */
-  min-height: 90px;
+  padding: 10px 8px;
+  border-right: 1px solid #000;
+  min-height: 85px;
 }
 
 .template-default .two-col-box .col:last-child { 
   border-right: none; 
 }
 
-/* label line in Bill / Ship To */
 .template-default .two-col-box .label {
   display: block;
   font-weight:700;
-  font-size:12px;
-  margin-bottom:1px;
+  font-size:10px;
+  margin-bottom: 4px;
   position: relative;
 }
 
@@ -260,204 +367,237 @@ function DefaultTemplate({
   content: "";
   display: block;
   border-bottom:1px solid #000;
-  margin-top:12px;
-  margin-left: -10px;
-  margin-right: -10px;
+  margin-top: 8px;
+  margin-left: -8px;
+  margin-right: -8px;
 }
 
 .template-default .two-col-box .value { 
-  font-size:12px; 
-  margin-top:4px; 
+  font-size:10px; 
+  margin-top: 3px; 
+  line-height: 1.3;
 }
 
 .template-default .two-col-box .value.name { 
   font-weight:600; 
-  font-size:13px; 
+  font-size:11px; 
+  margin-bottom: 2px;
 }
 
-.template-default .two-col-box .value.muted { 
-  color: #6b7280; 
-}
-
-/* Table – single-line grid, no left-side border, tight to Bill/Ship section */
+/* Table */
 .template-default table { 
   width: 100%;
   border-collapse: collapse;
   border-spacing: 0;
-  font-size: 13px;
-  margin-top: 0;                 /* no gap under Bill/Ship block */
-  border: none;                  /* outer border removed */
+  table-layout: relative;
+  font-size: 11px;
+  margin-top: 0;
+  margin-bottom: 0px;
 }
 
-/* Header + body cells */
 .template-default thead th,
 .template-default tbody td {
   padding: 8px 6px;
   text-align: left;
+  line-height: 1.3;
+  vertical-align: top;
 }
 
-/* Header row bottom line */
 .template-default thead tr {
   border-bottom: 1px solid #000;
 }
 
-/* Body row lines */
 .template-default tbody tr {
   border-bottom: 1px solid #000;
 }
 
-/* Vertical column lines – start from 2nd column (no left border overall) */
 .template-default thead th + th,
 .template-default tbody td + td {
   border-left: 1px solid #000;
 }
 
-/* Page Continue Notice */
 .template-default .continued-note { 
   text-align:center; 
-  font-size:12px; 
+  font-size:10px; 
   color:#666; 
-  margin:12px 0; 
+  margin:0px 0; 
+  font-style: italic;
 }
 
 /* Bottom Section */
 .template-default .bottom-block {
-  margin-top: 0;
+  margin-top: 8px;
   display: flex;
-  gap: 12px;
+  gap: 2px;
   align-items: flex-start;
   width: 100%;
 }
 
-.template-default .left-col { 
-  flex: 1 1 60%; 
-}
-
 .template-default .right-col { 
-  flex: 0 0 320px; 
+  flex: 0 0 42%;
+  max-width: 42%;
+  padding-left: 4px;
+}
+.template-default .left-col {
+  flex: 0 0 58%;
+  max-width: 58%;
 }
 
 .template-default .amount-words-label { 
   font-weight:700; 
-  font-size:13px; 
-  margin-bottom:4px; 
+  font-size:11px; 
+  margin-bottom: 4px; 
+  padding-left: 4px;
 }
 
 .template-default .amount-words { 
   font-style: italic; 
   font-family: Georgia, "Times New Roman", Times, serif; 
   font-weight:600; 
-  font-size:13px; 
-  margin-bottom:8px; 
+  font-size:11px; 
+  margin-bottom: 8px; 
+  line-height: 1.4;
+  padding: 4px 0;
+  padding-left: 4px;
 }
 
 .template-default .notes, 
 .template-default .terms { 
-  font-size:13px; 
-  color:#374151; 
+  font-size:11px; 
   white-space: pre-wrap; 
+  line-height: 1.4;
+  padding-left: 4px;
 }
 
 /* Totals */
 .template-default .totals { 
   border: 1px solid #000; 
-  border-right: none;             /* no vertical at page edge */
-  border-top: none;               /* uses line from table above */
-  padding:4px 8px 8px 8px;
+  border-right: none;
+  border-top: none;
+  margin-top: -9px;
+  padding: 8px 10px 10px 8px;
 }
 
 .template-default .totals .row { 
   display:flex; 
   justify-content:space-between; 
-  padding:4px 0; 
-  font-size:13px; 
+  padding: 4px 0;
+  font-size:11px; 
 }
 
-/* TOTAL row: smaller than Balance Due, with top border */
 .template-default .totals .row.total {
   border-top: 1px solid #000;
-  padding-top: 4px;
-  margin-top: 4px;
-}
-
-.template-default .totals .row.total div {
-  font-size: 13px;
+  padding-top: 6px;
+  margin-top: 6px;
   font-weight: 600;
 }
 
-/* BALANCE DUE row: no border above, bigger & bolder */
 .template-default .totals .row.balance-due {
-  border-top: none;    /* no line between total & balance due */
-  margin-top: 2px;
-}
-
-.template-default .totals .row.balance-due div {
-  font-size: 15px;
+  border-top: none;
+  margin-top: 4px;
   font-weight: 800;
+  font-size: 13px;
 }
-
 
 /* Signature */
 .template-default .signature-box { 
   width:100%; 
-  margin-top:0; 
+  margin-top: 0px;
   border: 1px solid #000; 
-  border-right: none;            /* no vertical at page edge */
-  border-top: none;              /* aligns with totals */
-  padding:8px 8px 12px 8px; 
+  border-right: none;
+  border-top: none;
+  padding: 10px 8px 12px 8px;
   text-align:center; 
-  min-height:72px; 
+  min-height: 70px; 
   display:flex; 
   align-items:flex-end; 
   justify-content:center; 
 }
 
 .template-default .signature-text { 
-  font-size:12px; 
+  font-size:10px; 
   font-weight:600; 
-  color:#333; 
   text-transform:uppercase; 
 }
-/* ---- Make ALL text pure black ---- */
-.template-default,
-.template-default * {
-  color: #000 !important;
+
+/* Footer text styling */
+.template-default .footer-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  padding: 4px 8px;
 }
 
-/* Keep only values that should stay muted? (optional delete later) */
-.template-default .value.muted {
-  color: #000 !important;
+.template-default .footer-logo {
+  height: 14px;
+  margin-top: 12px;
+  width: auto;
+  vertical-align: middle;
 }
 
-/* Notes and terms also black */
-.template-default .notes,
-.template-default .terms {
-  color: #000 !important;
+/* Prevent content overflow */
+.template-default .content-wrapper > *:not(.footer-area):not(.page-number) {
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 
-/* Right column numbers (subtotal, gst, taxes) — ensure black */
-.template-default .totals .row div {
-  color: #000 !important;
+/* FIX: Force text wrapping for long content */
+.template-default table {
+  table-layout: fixed !important;
+  word-wrap: break-word !important;
+  word-break: break-word !important;
 }
 
-/* --- Print-specific page-break handling --- */
-@media print {
-  /* Don't split bottom section across pages:
-     if not enough space, move whole block to next page */
-  .template-default .bottom-block,
-  .template-default .totals,
-  .template-default .signature-box {
-    page-break-inside: avoid;
-    break-inside: avoid-page;
-  }
-
-  /* Try to avoid breaking a row across pages */
-  .template-default table tbody tr {
-    page-break-inside: avoid;
-    break-inside: avoid-page;
-  }
+.template-default table td,
+.template-default table th {
+  overflow-wrap: break-word !important;
+  word-break: break-word !important;
+  hyphens: auto !important;
 }
-  `;
+
+/* Item name column - allow wrapping */
+.template-default table td:nth-child(2) {  /* Item & Description column */
+  min-width: 0 !important;
+  max-width: 120mm !important;
+  white-space: normal !important;
+  word-wrap: break-word !important;
+}
+
+/* Item name styling */
+.template-default .item-name {
+  font-weight: 600;
+  display: block;
+  margin-bottom: 2px;
+  word-break: break-word !important;
+  white-space: normal !important;
+  line-height: 1.3 !important;
+}
+
+/* Item description styling */
+.template-default .item-description {
+  font-size: 10px;
+  margin-top: 4px;
+  line-height: 1.3;
+  white-space: normal !important;
+  word-break: break-word !important;
+  color: #444;
+  font-style: italic;
+}
+
+/* Ensure table cells don't overflow */
+.template-default table tbody td {
+  vertical-align: top;
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+}
+
+/* Make sure table doesn't exceed page width */
+.template-default table {
+  max-width: 100% !important;
+  width: 100% !important;
+}
+`;
 
   const displayPlaceOfSupply = () => {
     return (
@@ -482,295 +622,215 @@ function DefaultTemplate({
   };
 
   return (
-    <div className="template-default" style={{ width: "100%" }}>
+    <div
+      className={`template-default invoice-page ${
+        previewOpen ? "preview" : "export"
+      }`}
+    >
       <style>{style}</style>
-
-      <div className="page-inner">
-        <div className="header">
-          <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
-            <div className="logo-box">
-              {logo ? (
-                <img
-                  src={logo}
-                  alt="logo"
-                  style={{ width: "100%", height: "100%", objectFit: "contain" }}
-                />
-              ) : (
-                <div style={{ fontSize: 48, color: "#6b7280" }}>Di</div>
-              )}
-            </div>
-            <div style={{ minWidth: 0 }}>
-              <div className="company-name">{displayName}</div>
-              <div
-                style={{
-                  fontSize: 12,
-                  color: "#6b7280",
-                  marginTop: 6,
-                  whiteSpace: "pre-wrap",
-                }}
-              >
-                {displayAddress}
-              </div>
-              {profile?.gstin && (
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: "#6b7280",
-                    marginTop: 6,
-                  }}
-                >
-                  GSTIN: {profile.gstin}
-                </div>
-              )}
-              <div
-                style={{
-                  fontSize: 12,
-                  color: "#6b7280",
-                  marginTop: 6,
-                }}
-              >
-                {profile?.email || ""}
-                {profile?.email && profile?.phone ? " • " : ""}
-                {profile?.phone || ""}
-              </div>
-            </div>
-          </div>
-
-          <div className="meta-title">TAX INVOICE</div>
+      
+      {/* Footer moved HERE - outside border-container */}
+      <div className="footer-area">
+        <div className="footer-text">
+          <span>
+            Create Invoice with <strong>Di Invoice</strong>
+          </span>
+          <img src="/footerlogo.png" alt="Di Invoice" className="footer-logo" />
         </div>
+      </div>
 
-        {/* Invoice Details + Place of Supply */}
-        <div className="addresses">
-          <div className="addr-box">
-            <div className="label">Invoice Details</div>
-            <div style={{ fontSize: 12 }}>
-              <strong>Invoice #:</strong>{" "}
-              <span style={{ fontWeight: 700 }}>{data.number}</span>
+      <div className="border-container">
+        <div className="content-wrapper">
+          {/* Show page number for multi-page */}
+          {totalPages > 1 && (
+            <div className="page-number">
+              Page {pageIndex + 1} of {totalPages}
             </div>
-            <div style={{ fontSize: 12, marginTop: 6 }}>
-              <strong>Invoice Date:</strong>{" "}
-              <span style={{ fontWeight: 700 }}>{data.date}</span>
-            </div>
-            <div style={{ fontSize: 12, marginTop: 6 }}>
-              <strong>Due Date:</strong>{" "}
-              <span style={{ fontWeight: 700 }}>{data.due}</span>
-            </div>
-          </div>
+          )}
 
-          <div className="addr-box">
-            <div className="label">Place Of Supply</div>
-            <div style={{ fontSize: 12 }}>{displayPlaceOfSupply()}</div>
-          </div>
-        </div>
-
-        {/* Bill To + Ship To */}
-        <div className="two-col-box">
-          <div className="col">
-            <div className="label">Bill To</div>
-            <div className="value name">{data.to.name || "—"}</div>
-            {data.toCompany && (
-              <div className="value muted">{data.toCompany}</div>
-            )}
-            {data.to.address && (
-              <div className="value muted" style={{ marginTop: 6 }}>
-                {data.to.address}
-              </div>
-            )}
-            <div className="value muted" style={{ marginTop: 6 }}>
-              {data.to.phone && `Phone: ${data.to.phone}`}
-              {data.to.phone && data.to.email ? " • " : ""}
-              {data.to.email && `Email: ${data.to.email}`}
-            </div>
-            {data.to.gstin && (
-              <div className="value muted" style={{ marginTop: 6 }}>
-                GSTIN: {data.to.gstin}
-              </div>
-            )}
-            {data.to.state && (
-              <div className="value muted" style={{ marginTop: 6 }}>
-                State: {data.to.state}
-              </div>
-            )}
-          </div>
-
-          <div className="col">
-            <div className="label">Ship To</div>
-            {(() => {
-              const s = effectiveShipTo();
-              return (
-                <>
-                  <div className="value name">{s.name || "—"}</div>
-                  {s.address && (
-                    <div className="value muted" style={{ marginTop: 6 }}>
-                      {s.address}
-                    </div>
-                  )}
-                  <div className="value muted" style={{ marginTop: 6 }}>
-                    {s.phone && `Phone: ${s.phone}`}
-                    {s.phone && s.email ? " • " : ""}
-                    {s.email && `Email: ${s.email}`}
-                  </div>
-                  {s.gstin && (
-                    <div className="value muted" style={{ marginTop: 6 }}>
-                      GSTIN: {s.gstin}
-                    </div>
-                  )}
-                  {s.state && (
-                    <div className="value muted" style={{ marginTop: 6 }}>
-                      State: {s.state}
-                    </div>
-                  )}
-                </>
-              );
-            })()}
-          </div>
-        </div>
-
-        {/* Items */}
-        <div style={{ marginTop: 8, overflow: "visible" }}>
-          <table>
-            <thead>
-              <tr>
-                <th style={{ width: "4%" }}>#</th>
-                <th style={{ width: "33%" }}>Item & Description</th>
-                <th style={{ width: "10%" }}>HSN / SAC</th>
-                <th style={{ width: "7%", textAlign: "right" }}>Qty</th>
-                <th style={{ width: "10%", textAlign: "right" }}>Rate</th>
-
-                {data.taxTypes?.GST && (
-                  <th style={{ width: "6%", textAlign: "center" }}>GST %</th>
-                )}
-                {taxTypes.CGST && (
-                  <th style={{ width: "6%", textAlign: "center" }}>CGST %</th>
-                )}
-                {taxTypes.CGST && (
-                  <th style={{ width: "8%", textAlign: "right" }}>CGST ₹</th>
-                )}
-                {taxTypes.SGST && (
-                  <th style={{ width: "6%", textAlign: "center" }}>SGST %</th>
-                )}
-                {taxTypes.SGST && (
-                  <th style={{ width: "8%", textAlign: "right" }}>SGST ₹</th>
-                )}
-                {taxTypes.IGST && (
-                  <th style={{ width: "6%", textAlign: "center" }}>IGST %</th>
-                )}
-                {taxTypes.IGST && (
-                  <th style={{ width: "8%", textAlign: "right" }}>IGST ₹</th>
-                )}
-                {taxTypes.UTGST && (
-                  <th style={{ width: "6%", textAlign: "center" }}>UTGST %</th>
-                )}
-                {taxTypes.UTGST && (
-                  <th style={{ width: "8%", textAlign: "right" }}>UTGST ₹</th>
-                )}
-
-                {!taxTypes.CGST &&
-                  !taxTypes.SGST &&
-                  !taxTypes.IGST &&
-                  !taxTypes.UTGST &&
-                  data.taxTypes?.GST && (
-                    <th style={{ width: "10%", textAlign: "right" }}>GST ₹</th>
-                  )}
-
-                <th style={{ width: "12%", textAlign: "right" }}>Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((it, idx) => {
-                const serial = startIndex + idx + 1;
-                const base = (Number(it.qty) || 0) * (Number(it.price) || 0);
-                const cgstPct = Number(
-                  it.cgstPct ?? (it.gstPct ? it.gstPct / 2 : 0)
-                );
-                const sgstPct = Number(
-                  it.sgstPct ?? (it.gstPct ? it.gstPct / 2 : 0)
-                );
-                const igstPct = Number(it.igstPct ?? (it.gstPct || 0));
-                const utgstPct = Number(it.utgstPct ?? 0);
-                const gstPct = Number(it.gstPct || 0);
-                const cgst = taxTypes.CGST ? base * (cgstPct / 100) : 0;
-                const sgst = taxTypes.SGST ? base * (sgstPct / 100) : 0;
-                const igst = taxTypes.IGST ? base * (igstPct / 100) : 0;
-                const utgst = taxTypes.UTGST ? base * (utgstPct / 100) : 0;
-                const gstCombined =
-                  !taxTypes.CGST &&
-                  !taxTypes.SGST &&
-                  !taxTypes.IGST &&
-                  !taxTypes.UTGST &&
-                  data.taxTypes?.GST
-                    ? base * (gstPct / 100)
-                    : 0;
-                const gstLine = cgst + sgst + igst + utgst + gstCombined;
-                const lineTotal = base + gstLine;
-
-                return (
-                  <tr key={it.id}>
-                    <td style={{ textAlign: "center" }}>{serial}</td>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{it.name}</div>
-                      {it.desc && (
+          <div className="main-content">
+            {/* SHOW HEADER ONLY IF showHeader IS TRUE */}
+            {showHeader && (
+              <>
+                <div className="header">
+                  <div style={{ display: "flex", gap: 12, alignItems: "flex-start", flex: 1 }}>
+                    {logo ? (
+                      <div className="logo-box">
+                        <img
+                          src={logo}
+                          alt="logo"
+                          style={{ width: "100%", height: "100%", objectFit: "contain" }}
+                        />
+                      </div>
+                    ) : null}
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div className="company-name">{displayName}</div>
+                      <div
+                        style={{
+                          fontSize: 10,
+                          marginTop: 2,
+                          marginBottom: 4,
+                          whiteSpace: "pre-wrap",
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        {displayAddress}
+                      </div>
+                      {profile?.gstin && (
                         <div
                           style={{
-                            fontSize: 12,
-                            color: "#6b7280",
-                            marginTop: 6,
+                            fontSize: 10,
+                            marginTop: 2,
+                            marginBottom: 4,
                           }}
                         >
-                          {it.desc}
+                          GSTIN: {profile.gstin}
                         </div>
                       )}
-                    </td>
-                    <td style={{ textAlign: "center" }}>{it.hsn || "—"}</td>
-                    <td style={{ textAlign: "right" }}>
-                      {displayNum(it.qty)}
-                    </td>
-                    <td style={{ textAlign: "right" }}>
-                      {fmt(it.price, data.currency)}
-                    </td>
+                      <div
+                        style={{
+                          fontSize: 10,
+                          marginTop: 2,
+                        }}
+                      >
+                        {profile?.email || ""}
+                        {profile?.email && profile?.phone ? " • " : ""}
+                        {profile?.phone || ""}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="meta-title">TAX INVOICE</div>
+                </div>
+
+                {/* Invoice Details + Place of Supply */}
+                <div className="addresses">
+                  <div className="addr-box">
+                    <div className="label">Invoice Details</div>
+                    <div style={{ fontSize: 10, lineHeight: 1.4 }}>
+                      <div style={{ marginBottom: 2 }}>
+                        <strong>Invoice #:</strong>{" "}
+                        <span style={{ fontWeight: 700 }}>{data.number}</span>
+                      </div>
+                      <div style={{ marginBottom: 2 }}>
+                        <strong>Invoice Date:</strong>{" "}
+                        <span style={{ fontWeight: 700 }}>{formatDateForDisplay(data.date)}</span>
+                      </div>
+                      <div>
+                        <strong>Due Date:</strong>{" "}
+                        <span style={{ fontWeight: 700 }}>{formatDateForDisplay(data.due)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="addr-box">
+                    <div className="label">Place Of Supply</div>
+                    <div style={{ fontSize: 10, lineHeight: 1.4, paddingTop: 4 }}>{displayPlaceOfSupply()}</div>
+                  </div>
+                </div>
+
+                {/* Bill To + Ship To */}
+                <div className="two-col-box">
+                  <div className="col">
+                    <div className="label">Bill To</div>
+                    <div className="value name">{data.to.name || "—"}</div>
+                    {data.toCompany && (
+                      <div className="value" style={{ marginBottom: 2 }}>{data.toCompany}</div>
+                    )}
+                    {data.to.address && (
+                      <div className="value" style={{ marginTop: 4, marginBottom: 2 }}>
+                        {data.to.address}
+                      </div>
+                    )}
+                    <div className="value" style={{ marginTop: 4, marginBottom: 2 }}>
+                      {data.to.phone && `Phone: ${data.to.phone}`}
+                      {data.to.phone && data.to.email ? " • " : ""}
+                      {data.to.email && `Email: ${data.to.email}`}
+                    </div>
+                    {data.to.gstin && (
+                      <div className="value" style={{ marginTop: 4, marginBottom: 2 }}>
+                        GSTIN: {data.to.gstin}
+                      </div>
+                    )}
+                    {data.to.state && (
+                      <div className="value" style={{ marginTop: 4 }}>
+                        State: {data.to.state}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="col">
+                    <div className="label">Ship To</div>
+                    {(() => {
+                      const s = effectiveShipTo();
+                      return (
+                        <>
+                          <div className="value name">{s.name || "—"}</div>
+                          {s.address && (
+                            <div className="value" style={{ marginTop: 4, marginBottom: 2 }}>
+                              {s.address}
+                            </div>
+                          )}
+                          <div className="value" style={{ marginTop: 4, marginBottom: 2 }}>
+                            {s.phone && `Phone: ${s.phone}`}
+                            {s.phone && s.email ? " • " : ""}
+                            {s.email && `Email: ${s.email}`}
+                          </div>
+                          {s.gstin && (
+                            <div className="value" style={{ marginTop: 4, marginBottom: 2 }}>
+                              GSTIN: {s.gstin}
+                            </div>
+                          )}
+                          {s.state && (
+                            <div className="value" style={{ marginTop: 4 }}>
+                              State: {s.state}
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* Items Table (ALWAYS SHOW) */}
+            <div style={{ marginTop: showHeader ? 8 : 0, overflow: "visible" }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th style={{ width: "4%" }}>#</th>
+                    <th style={{ width: "33%" }}>Item & Description</th>
+                    <th style={{ width: "8%" }}>HSN / SAC</th>
+                    <th style={{ width: "6%", textAlign: "right" }}>Qty</th>
+                    <th style={{ width: "8%", textAlign: "right" }}>Rate</th>
 
                     {data.taxTypes?.GST && (
-                      <td style={{ textAlign: "center" }}>{it.gstPct || 0}</td>
+                      <th style={{ width: "6%", textAlign: "center" }}>GST %</th>
                     )}
                     {taxTypes.CGST && (
-                      <td style={{ textAlign: "center" }}>
-                        {displayNum(cgstPct)}
-                      </td>
+                      <th style={{ width: "6%", textAlign: "center" }}>CGST %</th>
                     )}
                     {taxTypes.CGST && (
-                      <td style={{ textAlign: "right" }}>
-                        {fmt(cgst, data.currency)}
-                      </td>
+                      <th style={{ width: "8%", textAlign: "right" }}>CGST ₹</th>
                     )}
                     {taxTypes.SGST && (
-                      <td style={{ textAlign: "center" }}>
-                        {displayNum(sgstPct)}
-                      </td>
+                      <th style={{ width: "6%", textAlign: "center" }}>SGST %</th>
                     )}
                     {taxTypes.SGST && (
-                      <td style={{ textAlign: "right" }}>
-                        {fmt(sgst, data.currency)}
-                      </td>
+                      <th style={{ width: "8%", textAlign: "right" }}>SGST ₹</th>
                     )}
                     {taxTypes.IGST && (
-                      <td style={{ textAlign: "center" }}>
-                        {displayNum(igstPct)}
-                      </td>
+                      <th style={{ width: "6%", textAlign: "center" }}>IGST %</th>
                     )}
                     {taxTypes.IGST && (
-                      <td style={{ textAlign: "right" }}>
-                        {fmt(igst, data.currency)}
-                      </td>
+                      <th style={{ width: "8%", textAlign: "right" }}>IGST ₹</th>
                     )}
                     {taxTypes.UTGST && (
-                      <td style={{ textAlign: "center" }}>
-                        {displayNum(utgstPct)}
-                      </td>
+                      <th style={{ width: "6%", textAlign: "center" }}>UTGST %</th>
                     )}
                     {taxTypes.UTGST && (
-                      <td style={{ textAlign: "right" }}>
-                        {fmt(utgst, data.currency)}
-                      </td>
+                      <th style={{ width: "8%", textAlign: "right" }}>UTGST ₹</th>
                     )}
 
                     {!taxTypes.CGST &&
@@ -778,113 +838,256 @@ function DefaultTemplate({
                       !taxTypes.IGST &&
                       !taxTypes.UTGST &&
                       data.taxTypes?.GST && (
-                        <td style={{ textAlign: "right" }}>
-                          {fmt(gstCombined, data.currency)}
-                        </td>
+                        <th style={{ width: "10%", textAlign: "right" }}>GST ₹</th>
                       )}
 
-                    <td style={{ textAlign: "right" }}>
-                      {fmt(lineTotal, data.currency)}
-                    </td>
+                    <th style={{ width: "10%", textAlign: "right" }}>Amount</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody>
+                  {data.items.map((it, idx) => {
+                    const serial = startIndex + idx + 1;
+                    const base = (Number(it.qty) || 0) * (Number(it.price) || 0);
+                    const cgstPct = Number(
+                      it.cgstPct ?? (it.gstPct ? it.gstPct / 2 : 0)
+                    );
+                    const sgstPct = Number(
+                      it.sgstPct ?? (it.gstPct ? it.gstPct / 2 : 0)
+                    );
+                    const igstPct = Number(it.igstPct ?? (it.gstPct || 0));
+                    const utgstPct = Number(it.utgstPct ?? 0);
+                    const gstPct = Number(it.gstPct || 0);
+                    const cgst = taxTypes.CGST ? base * (cgstPct / 100) : 0;
+                    const sgst = taxTypes.SGST ? base * (sgstPct / 100) : 0;
+                    const igst = taxTypes.IGST ? base * (igstPct / 100) : 0;
+                    const utgst = taxTypes.UTGST ? base * (utgstPct / 100) : 0;
+                    const gstCombined =
+                      !taxTypes.CGST &&
+                      !taxTypes.SGST &&
+                      !taxTypes.IGST &&
+                      !taxTypes.UTGST &&
+                      data.taxTypes?.GST
+                        ? base * (gstPct / 100)
+                        : 0;
+                    const lineTotal = base + cgst + sgst + igst + utgst + gstCombined;
 
-        {/* Bottom section */}
-        {!showTotals ? (
-          <div className="continued-note">Continued on next page...</div>
-        ) : (
-          <div className="bottom-block">
-            <div className="left-col">
-              <div className="amount-words-label">Rupees (in words):</div>
-              <div className="amount-words">
-                {rupeesToWords(total)} Only
-              </div>
+                    return (
+                      <tr key={it.id}>
+                        <td style={{ textAlign: "center" }}>{serial}</td>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{it.name}</div>
+                          {it.desc && (
+                            <div
+                              style={{
+                                fontSize: 10,
+                                marginTop: 4,
+                                lineHeight: 1.3,
+                              }}
+                            >
+                              {it.desc}
+                            </div>
+                          )}
+                        </td>
+                        <td style={{ textAlign: "center" }}>{it.hsn || "—"}</td>
+                        <td style={{ textAlign: "right" }}>
+                          {displayNum(it.qty)}
+                        </td>
+                        <td style={{ textAlign: "right" }}>
+                          {fmt(it.price, data.currency)}
+                        </td>
 
-              <div style={{ marginTop: 8 }}>
-                <div style={{ fontWeight: 700, marginBottom: 6 }}>Notes</div>
-                <div className="notes">{data.notes}</div>
-              </div>
+                        {data.taxTypes?.GST && (
+                          <td style={{ textAlign: "center" }}>{it.gstPct || 0}</td>
+                        )}
+                        {taxTypes.CGST && (
+                          <td style={{ textAlign: "center" }}>
+                            {displayNum(cgstPct)}
+                          </td>
+                        )}
+                        {taxTypes.CGST && (
+                          <td style={{ textAlign: "right" }}>
+                            {fmt(cgst, data.currency)}
+                          </td>
+                        )}
+                        {taxTypes.SGST && (
+                          <td style={{ textAlign: "center" }}>
+                            {displayNum(sgstPct)}
+                          </td>
+                        )}
+                        {taxTypes.SGST && (
+                          <td style={{ textAlign: "right" }}>
+                            {fmt(sgst, data.currency)}
+                          </td>
+                        )}
+                        {taxTypes.IGST && (
+                          <td style={{ textAlign: "center" }}>
+                            {displayNum(igstPct)}
+                          </td>
+                        )}
+                        {taxTypes.IGST && (
+                          <td style={{ textAlign: "right" }}>
+                            {fmt(igst, data.currency)}
+                          </td>
+                        )}
+                        {taxTypes.UTGST && (
+                          <td style={{ textAlign: "center" }}>
+                            {displayNum(utgstPct)}
+                          </td>
+                        )}
+                        {taxTypes.UTGST && (
+                          <td style={{ textAlign: "right" }}>
+                            {fmt(utgst, data.currency)}
+                          </td>
+                        )}
 
-              <div style={{ marginTop: 8 }}>
-                <div style={{ fontWeight: 700, marginBottom: 6 }}>
-                  Terms &amp; Conditions
-                </div>
-                <div className="terms">{data.terms}</div>
-              </div>
+                        {!taxTypes.CGST &&
+                          !taxTypes.SGST &&
+                          !taxTypes.IGST &&
+                          !taxTypes.UTGST &&
+                          data.taxTypes?.GST && (
+                            <td style={{ textAlign: "right" }}>
+                              {fmt(gstCombined, data.currency)}
+                            </td>
+                          )}
+
+                        <td style={{ textAlign: "right" }}>
+                          {fmt(lineTotal, data.currency)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
 
-            <div className="right-col">
-              <div className="totals">
-                <div className="row">
-                  <div>Sub Total</div>
-                  <div>{fmt(subtotal, data.currency)}</div>
-                </div>
-                {taxTypes.CGST && (
-                  <div className="row">
-                    <div>CGST</div>
-                    <div>{fmt(cgstTotal, data.currency)}</div>
-                  </div>
-                )}
-                {taxTypes.SGST && (
-                  <div className="row">
-                    <div>SGST</div>
-                    <div>{fmt(sgstTotal, data.currency)}</div>
-                  </div>
-                )}
-                {taxTypes.IGST && (
-                  <div className="row">
-                    <div>IGST</div>
-                    <div>{fmt(igstTotal, data.currency)}</div>
-                  </div>
-                )}
-                {taxTypes.UTGST && (
-                  <div className="row">
-                    <div>UTGST</div>
-                    <div>{fmt(utgstTotal, data.currency)}</div>
-                  </div>
-                )}
-                {!taxTypes.CGST &&
-                  !taxTypes.SGST &&
-                  !taxTypes.IGST &&
-                  !taxTypes.UTGST &&
-                  data.taxTypes?.GST && (
-                    <div className="row">
-                      <div>GST</div>
-                      <div>{fmt(gstTotal, data.currency)}</div>
-                    </div>
-                  )}
-                {(Number(data.shipping) || 0) > 0 && (
-                  <div className="row">
-                    <div>Shipping</div>
-                    <div>
-                      {fmt(Number(data.shipping) || 0, data.currency)}
-                    </div>
-                  </div>
-                )}
-                <div className="row">
-                  <div>Discount</div>
-                  <div>-{fmt(discountAmt, data.currency)}</div>
-                </div>
-                <div className="row total">
-                  <div>Total</div>
-                  <div>{fmt(total, data.currency)}</div>
-                </div>
-                <div className="row balance-due">
-                  <div>Balance Due</div>
-                  <div>{fmt(total, data.currency)}</div>
-                </div>
+            {/* Bottom section */}
+            {!showTotals ? (
+              <div className="continued-note">Continued on next page...
+              
               </div>
+             ) : (
+              <>
+                <div className="bottom-block">
+                  <div className="left-col">
+                    <div className="amount-words-label">Rupees (in words):</div>
+                    <div className="amount-words">
+                      {rupeesToWords(total)} Only
+                    </div>
 
-              <div className="signature-box">
-                <div className="signature-text">Authorized Signatory</div>
-              </div>
-            </div>
+                    <div style={{ marginTop: 8 }}>
+                      <div style={{ fontWeight: 700, marginBottom: 6, fontSize: 11, paddingLeft: 4 }}>Notes</div>
+                      <div className="notes">{data.notes}</div>
+                    </div>
+
+                    <div style={{ marginTop: 8 }}>
+                      <div style={{ fontWeight: 700, marginBottom: 6, fontSize: 11, paddingLeft: 4 }}>
+                        Terms &amp; Conditions
+                      </div>
+                      <div className="terms">{data.terms}</div>
+                    </div>
+                  </div>
+
+                  <div className="right-col">
+                    <div className="totals">
+                      <div className="row">
+                        <div>Sub Total</div>
+                        <div>{fmt(subtotal, data.currency)}</div>
+                      </div>
+                      
+                      {(() => {
+                        const firstItem = data.items[0];
+                        const gstRate = Number(firstItem?.gstPct || 0);
+                        const halfRate = gstRate / 2;
+                        
+                        return (
+                          <>
+                            {taxTypes.CGST && gstRate > 0 && (
+                              <div className="row">
+                                <div>CGST ({halfRate}%)</div>
+                                <div>{fmt(cgstTotal, data.currency)}</div>
+                              </div>
+                            )}
+                            {taxTypes.SGST && gstRate > 0 && (
+                              <div className="row">
+                                <div>SGST ({halfRate}%)</div>
+                                <div>{fmt(sgstTotal, data.currency)}</div>
+                              </div>
+                            )}
+                            {taxTypes.IGST && gstRate > 0 && (
+                              <div className="row">
+                                <div>IGST ({gstRate}%)</div>
+                                <div>{fmt(igstTotal, data.currency)}</div>
+                              </div>
+                            )}
+                            {taxTypes.UTGST && gstRate > 0 && (
+                              <div className="row">
+                                <div>UTGST ({gstRate}%)</div>
+                                <div>{fmt(utgstTotal, data.currency)}</div>
+                              </div>
+                            )}
+                            {!taxTypes.CGST &&
+                              !taxTypes.SGST &&
+                              !taxTypes.IGST &&
+                              !taxTypes.UTGST &&
+                              data.taxTypes?.GST && gstRate > 0 && (
+                                <div className="row">
+                                  <div>GST ({gstRate}%)</div>
+                                  <div>{fmt(gstTotal, data.currency)}</div>
+                                </div>
+                              )}
+                          </>
+                        );
+                      })()}
+                      
+                      {(Number(data.shipping) || 0) > 0 && (
+                        <div className="row">
+                          <div>Shipping</div>
+                          <div>
+                            {fmt(Number(data.shipping) || 0, data.currency)}
+                          </div>
+                        </div>
+                      )}
+                      <div className="row">
+                        <div>Discount</div>
+                        <div>-{fmt(discountAmt, data.currency)}</div>
+                      </div>
+                      <div className="row total">
+                        <div>Total</div>
+                        <div>{fmt(total, data.currency)}</div>
+                      </div>
+                      {paymentInfo?.paid_amount > 0 && (
+                        <div className="row">
+                          <div>Payment Made</div>
+                          <div>(-) {fmt(paymentInfo.paid_amount, data.currency)}</div>
+                        </div>
+                      )}
+                      {paymentInfo?.outstanding_amount > 0 ? (
+                        <div className="row balance-due">
+                          <div>Balance Due</div>
+                          <div>{fmt(paymentInfo.outstanding_amount, data.currency)}</div>
+                        </div>
+                      ) : paymentInfo?.paid_amount > 0 ? (
+                        <div className="row balance-due">
+                          <div>Balance Due</div>
+                          <div>{fmt(0, data.currency)}</div>
+                        </div>
+                      ) : (
+                        <div className="row balance-due">
+                          <div>Balance Due</div>
+                          <div>{fmt(total, data.currency)}</div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="signature-box">
+                      <div className="signature-text">Authorized Signatory</div>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
-        )}
+        </div>
       </div>
     </div>
   );

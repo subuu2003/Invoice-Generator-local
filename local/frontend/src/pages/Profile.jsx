@@ -31,6 +31,8 @@ export default function Profile() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const formRootRef = useRef(null);
   const [logoPreview, setLogoPreview] = useState("");
+  const [logoError, setLogoError] = useState(false);
+  const [removeLogoFlag, setRemoveLogoFlag] = useState(false);
 
   const [profile, setProfile] = useState(() => {
     try {
@@ -150,12 +152,17 @@ export default function Profile() {
 
   useEffect(() => {
     if (profile && profile.logo) {
+      const timestamp = new Date().getTime();
       const url = profile.logo.startsWith("http")
-        ? profile.logo
+        ? `${profile.logo}?t=${timestamp}`
         : `${apiBaseNoSlash}${profile.logo.startsWith("/") ? "" : "/"}${
             profile.logo
-          }`;
+          }?t=${timestamp}`;
       setLogoPreview(url);
+      setLogoError(false);
+    } else {
+      setLogoPreview("");
+      setLogoError(false);
     }
   }, [profile]);
 
@@ -235,19 +242,45 @@ export default function Profile() {
         formData.append("logo", form.logoFile);
       }
 
+      if (removeLogoFlag) {
+        formData.append("removeLogo", "true");
+      }
+
       const updated = await updateMyProfile(formData);
+
+      // If logo removal was requested, ensure it's removed from the response
+      if (removeLogoFlag) {
+        updated.logo = null;
+      }
 
       localStorage.setItem(keys.profile, JSON.stringify(updated));
       setProfile(updated);
 
-      if (updated.logo) {
+      if (removeLogoFlag) {
+        // Logo was removed successfully
+        setLogoPreview("");
+        setLogoError(false);
+        setRemoveLogoFlag(false);
+      } else if (updated.logo) {
+        // Logo was uploaded successfully
+        const timestamp = new Date().getTime();
         const url = updated.logo.startsWith("http")
-          ? updated.logo
+          ? `${updated.logo}?t=${timestamp}`
           : `${apiBaseNoSlash}${
               updated.logo.startsWith("/") ? "" : "/"
-            }${updated.logo}`;
+            }${updated.logo}?t=${timestamp}`;
         setLogoPreview(url);
+      } else {
+        // No logo
+        setLogoPreview("");
+        setLogoError(false);
       }
+
+      // Clear the logoFile from form after successful save
+      setForm((prev) => ({
+        ...prev,
+        logoFile: null,
+      }));
 
       setSuccess("Profile updated successfully!");
       setTimeout(() => {
@@ -707,12 +740,16 @@ export default function Profile() {
 
               <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6">
                 <div className="flex-shrink-0">
-                  {logoPreview ? (
+                  {logoPreview && !logoError ? (
                     <div className="relative">
                       <img
                         src={logoPreview}
                         alt="Logo"
                         className="h-24 w-24 rounded-xl border-2 border-gray-200 object-contain bg-white shadow-sm"
+                        onError={() => {
+                          setLogoError(true);
+                          setLogoPreview("");
+                        }}
                       />
                     </div>
                   ) : (
@@ -749,6 +786,20 @@ export default function Profile() {
                         <FiUpload className="w-4 h-4" /> Choose File
                       </div>
                     </label>
+                    {logoPreview && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setForm((f) => ({ ...f, logoFile: null }));
+                          setLogoPreview("");
+                          setLogoError(false);
+                          setRemoveLogoFlag(true);
+                        }}
+                        className="px-4 py-2.5 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors duration-200 flex items-center gap-2"
+                      >
+                        <FiX className="w-4 h-4" /> Remove
+                      </button>
+                    )}
                     <div className="text-xs text-gray-500">
                       PNG, JPG up to 2MB
                     </div>

@@ -3,8 +3,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import TopBar from "../components/TopBar";
 import Sidebar from "../components/Sidebar";
 import AvatarMenu from "../components/AvatarMenu";
-import InvoicePrint from "../components/InvoicePrint";
-import TemplateSelector from "../components/invoices/TemplateSelector";
 import { listTaxGroups, createTaxGroup } from "../services/taxGroups";
 
 import {
@@ -22,8 +20,6 @@ import {
   uid,
 } from "../lib/helpers";
 import { useNavigate, useParams } from "react-router-dom";
-import html2canvas from "html2canvas";
-import { jsPDF } from "jspdf";
 import { motion } from "framer-motion";
 
 // API
@@ -36,7 +32,43 @@ import {
 import { addCustomerHistory } from "../services/history";
 import { BASE_URL } from "../config";
 
+import {
+  getInvoiceNumberSettings,
+  updateInvoiceNumberSettings,
+} from "../services/invoices";
+
+
 const apiBaseNoSlash = BASE_URL.replace(/\/+$/, "");
+
+function getAuthHeaders() {
+  const user = getCurrentUser();
+  const token = user?.access || user?.token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export async function fetchInvoiceNumberSettings() {
+  const res = await fetch(`${apiBaseNoSlash}/api/invoice-number-settings/`, {
+    headers: getAuthHeaders(),
+  });
+  if (!res.ok) throw new Error("Failed to fetch invoice number settings");
+  return res.json();
+}
+
+export async function saveInvoiceNumberSettings(data) {
+  const res = await fetch(`${apiBaseNoSlash}/api/invoice-number-settings/`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw new Error("Failed to save invoice number settings");
+  return res.json();
+}
+
+
+
 
 const templates = {
   default: {
@@ -217,10 +249,323 @@ function PdfPreviewModal({ open, url, onClose, onPrint, onDownload }) {
           </div>
         </div>
         <iframe
-          title="invoice-pdf"
-          src={url}
-          className="w-full flex-1 border-0"
-        />
+  title="invoice-pdf"
+  src={url || "/invoice/print"} 
+  className="w-full flex-1 border-0"
+/>
+
+      </div>
+    </div>
+  );
+}
+
+function InvoiceNumberConfigModal({
+  open,
+  config,
+  onClose,
+  onSave
+}) {
+  const [localConfig, setLocalConfig] = React.useState(config);
+
+  React.useEffect(() => {
+    if (open) setLocalConfig(config);
+  }, [open, config]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+
+        {/* Header */}
+        <div className="p-5 border-b bg-gradient-to-r from-blue-600 to-blue-700">
+          <h3 className="text-lg font-semibold text-white">
+            Configure Invoice Number Preferences
+          </h3>
+          <p className="text-blue-100 text-xs mt-1">
+            Your invoice numbers are set on auto-generate mode to save your time.
+          </p>
+        </div>
+
+        {/* Content */}
+        <div className="p-6 space-y-6">
+
+          {/* Auto generate option */}
+          <label className="flex gap-3 cursor-pointer">
+            <input
+              type="radio"
+              checked={localConfig.autoGenerate && !localConfig.manualMode}
+              onChange={() =>
+                setLocalConfig(prev => ({
+                  ...prev,
+                  autoGenerate: true,
+                  manualMode: false
+                }))
+              }
+              className="mt-1 text-blue-600"
+            />
+
+            <div className="flex-1">
+              <p className="text-sm font-medium text-gray-800">
+                Continue auto-generating invoice numbers
+              </p>
+
+              {localConfig.autoGenerate && !localConfig.manualMode && (
+                <div className="mt-4 grid grid-cols-2 gap-4">
+
+                  {/* Prefix */}
+                  <div>
+                    <label className="text-xs font-medium text-gray-600">
+                      Prefix
+                    </label>
+                    <input
+                      type="text"
+                      value={localConfig.prefix}
+                      onChange={e =>
+                        setLocalConfig(prev => ({
+                          ...prev,
+                          prefix: e.target.value
+                        }))
+                      }
+                      className="mt-1 w-full px-3 py-2 border rounded-lg bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+                      placeholder="INV-"
+                    />
+                  </div>
+
+                  {/* Next Number */}
+                  <div>
+                    <label className="text-xs font-medium text-gray-600">
+  Next Number
+</label>
+
+<input
+  type="text"
+  value={localConfig.nextNumber}
+  onChange={e => {
+    // allow only digits but DO NOT pad
+    const value = e.target.value.replace(/\D/g, '');
+    setLocalConfig(prev => ({
+      ...prev,
+      nextNumber: value
+    }));
+  }}
+  className="mt-1 w-full px-3 py-2 border rounded-lg bg-gray-50 font-mono
+             focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+  placeholder="000015"
+/>
+
+<p className="text-xs text-gray-500 mt-1">
+  Current format:&nbsp;
+  {(localConfig.prefix || 'INV-')}
+  {localConfig.nextNumber || '000001'}
+</p>
+
+                  </div>
+                </div>
+              )}
+            </div>
+          </label>
+
+          {/* Manual mode */}
+          <label className="flex gap-3 cursor-pointer">
+            <input
+              type="radio"
+              checked={localConfig.manualMode}
+              onChange={() =>
+                setLocalConfig(prev => ({
+                  ...prev,
+                  manualMode: true,
+                  autoGenerate: false
+                }))
+              }
+              className="mt-1 text-blue-600"
+            />
+
+            <div className="flex-1">
+              <p className="text-sm font-medium text-gray-800">
+                Enter invoice numbers manually
+              </p>
+
+              {localConfig.manualMode && (
+                <div className="mt-3 p-3 bg-gray-50 border rounded-lg text-xs text-gray-600">
+                  <p className="font-medium mb-1">Hybrid Mode Behavior:</p>
+                  <ul className="list-disc pl-4 space-y-1">
+                    <li>You can type any invoice number</li>
+                    <li>If you enter a number higher than current counter, counter jumps forward</li>
+                    <li>If you enter a lower number, counter stays unchanged</li>
+                    <li>Deleted invoice numbers are never reused</li>
+                  </ul>
+                </div>
+              )}
+            </div>
+          </label>
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-4 bg-gray-50 flex justify-end gap-3 border-t">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl text-sm bg-gray-200 hover:bg-gray-300"
+          >
+            Cancel
+          </button>
+
+          <button
+            onClick={() => {
+              onSave(localConfig);
+              onClose();
+            }}
+            className="px-4 py-2 rounded-xl text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 shadow"
+          >
+            Save Preferences
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+/* ---------- CustomerPicker ---------- */
+function CustomerPicker({ open, customers, onClose, onSelect, onAddCustomer }) {
+  const [q, setQ] = useState("");
+  const filtered = useMemo(() => {
+    const v = q.trim().toLowerCase();
+    if (!v) return customers;
+    return customers.filter((c) =>
+      [
+        c.personName,
+        c.companyName,
+        c.email,
+        c.phone,
+        c.gstin,
+        c.state,
+        c.address,
+        c.placeOfSupply,
+      ]
+        .filter(Boolean)
+        .some((s) => String(s).toLowerCase().includes(v))
+    );
+  }, [q, customers]);
+
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm grid place-items-center p-4 z-50">
+      <div className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl overflow-hidden">
+        <div className="bg-gradient-to-r from-blue-600 to-blue-700 p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-xl font-bold text-white">Select Customer</h3>
+              <p className="text-blue-100 text-sm mt-1">Choose a customer for this invoice</p>
+            </div>
+            <div className="flex gap-2">
+              <button 
+                className="px-4 py-2 text-sm font-medium text-white bg-white/20 hover:bg-white/30 rounded-xl transition-all duration-200 flex items-center gap-2"
+                onClick={onAddCustomer}
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                </svg>
+                Add Customer
+              </button>
+              <button 
+                className="p-2 text-white/80 hover:text-white hover:bg-white/10 rounded-lg transition-colors duration-200"
+                onClick={onClose}
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          
+          <div className="mt-4 relative">
+            <svg className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input
+              className="w-full px-12 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-blue-200 focus:outline-none focus:ring-2 focus:ring-white/50 focus:border-transparent"
+              placeholder="Search by name, company, email, phone, GSTIN, state, address…"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="max-h-[60vh] overflow-auto p-2">
+          {filtered.length === 0 ? (
+            <div className="text-center py-12">
+              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gray-100 flex items-center justify-center">
+                <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+              </div>
+              <h4 className="text-gray-700 font-medium mb-2">No customers found</h4>
+              <p className="text-gray-500 text-sm">Try a different search term or add a new customer</p>
+            </div>
+          ) : (
+            <div className="grid gap-3 p-2">
+              {filtered.map((c) => (
+                <div key={c.id} className="rounded-xl border border-gray-200 bg-white p-4 hover:border-blue-300 hover:shadow-md transition-all duration-200">
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-start gap-3 mb-2">
+                        <div className="w-10 h-10 rounded-full bg-gradient-to-r from-blue-100 to-blue-200 flex items-center justify-center flex-shrink-0">
+                          <span className="text-blue-700 font-semibold">
+                            {(c.personName || "C")[0].toUpperCase()}
+                          </span>
+                        </div>
+                        <div>
+                          <div className="font-semibold text-gray-800">{c.personName}</div>
+                          <div className="text-sm text-gray-600 mt-1">{c.companyName || "—"}</div>
+                        </div>
+                      </div>
+                      
+                      <div className="grid sm:grid-cols-2 gap-3 text-sm">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+                            </svg>
+                            <span className="text-gray-600">{c.phone || "—"}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207" />
+                            </svg>
+                            <span className="text-gray-600">{c.email || "—"}</span>
+                          </div>
+                        </div>
+                        
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                            </svg>
+                            <span className="text-gray-600 font-mono text-xs">{c.gstin || "—"}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                            </svg>
+                            <span className="text-gray-600">{c.state || "—"}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    
+                    <button
+                      className="ml-4 px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 rounded-lg transition-all duration-200 flex-shrink-0 self-start"
+                      onClick={() => onSelect(c)}
+                    >
+                      Select
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -246,6 +591,12 @@ export default function Invoice() {
   // INVOICE DATA – in memory only
   const [data, setData] = useState(DEFAULT_INV);
 
+  // Payment information from backend (for PDF display)
+  const [paymentInfo, setPaymentInfo] = useState({
+    paid_amount: 0,
+    outstanding_amount: 0,
+  });
+
   // tax groups (built-in + custom slabs)
   const [taxGroups, setTaxGroups] = useState(TAX_GROUPS);
 
@@ -262,7 +613,6 @@ export default function Invoice() {
   const [hoveredTaxId, setHoveredTaxId] = useState(null);
   const [showTaxHelp, setShowTaxHelp] = useState(true);
   const [selectedTemplate, setSelectedTemplate] = useState("default");
-  const [showTemplateSelector, setShowTemplateSelector] = useState(false);
 
   // mobile sidebar
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -284,7 +634,89 @@ export default function Invoice() {
   const [dirty, setDirty] = useState(false);
   const initialSnapshotRef = useRef(JSON.stringify(DEFAULT_INV));
 
+  // Invoice number configuration state
+  const [invoiceNumberModalOpen, setInvoiceNumberModalOpen] = useState(false);
+  const [invoiceNumberConfig, setInvoiceNumberConfig] = useState({
+    autoGenerate: true,
+    prefix: "INV-",
+    nextNumber: "000001",
+    manualMode: false
+  });
+
   const profileLocal = getUserProfile(current?.username) || {};
+
+  // helper: update invoice data
+  const update = (patch) => {
+    const next = { ...data, ...patch };
+    setData(next);
+  };
+
+  // Function to handle invoice number config changes
+  const handleInvoiceNumberConfigChange = async (config) => {
+  try {
+    // Save to backend using authenticated axios client
+    await updateInvoiceNumberSettings({
+      autoGenerate: config.autoGenerate,
+      manualMode: config.manualMode,
+      prefix: config.prefix,
+      nextNumber: Number(config.nextNumber || 1),
+    });
+
+    setInvoiceNumberConfig(config);
+
+    if (config.autoGenerate && !isEditMode) {
+      const prefix = config.prefix || "INV-";
+     const nextNum = String(config.nextNumber || "1");
+update({ number: prefix + nextNum });
+
+    }
+  } catch (e) {
+    console.error("Failed to save invoice number settings:", e);
+    alert("Failed to save invoice number settings. Please try again.");
+  }
+};
+
+
+  // Handle auto next button click
+  const handleAutoNextClick = async () => {
+    // In edit mode, don't allow auto-next as it would change the existing invoice number
+    if (isEditMode) {
+      alert("Cannot auto-generate next number for existing invoices. Please edit the invoice number manually if needed.");
+      return;
+    }
+    
+    try {
+const settings = await getInvoiceNumberSettings();
+      
+      if (settings.auto_generate && !settings.manual_mode) {
+        // Auto-generate next number using backend settings
+        const prefix = settings.prefix || "INV-";
+const nextNum = String(settings.next_number);
+        update({ number: prefix + nextNum });
+      } else {
+        // Manual mode - just increment locally
+        const m = (data.number || "").match(/(\D*)(\d+)/);
+        if (!m) return update({ number: data.number + "-1" });
+        const prefix = m[1];
+        const n = String(
+          parseInt(m[2] || "0", 10) + 1
+        ).padStart(m[2].length, "0");
+        update({ number: prefix + n });
+      }
+    } catch (e) {
+      console.warn("Failed to get settings for auto-next, using local logic");
+      // Fallback to local logic (only for create mode)
+      if (!isEditMode) {
+        const m = (data.number || "").match(/(\D*)(\d+)/);
+        if (!m) return update({ number: data.number + "-1" });
+        const prefix = m[1];
+        const n = String(
+          parseInt(m[2] || "0", 10) + 1
+        ).padStart(m[2].length, "0");
+        update({ number: prefix + n });
+      }
+    }
+  };
 
   // FETCH PROFILE ONCE
   useEffect(() => {
@@ -321,6 +753,32 @@ export default function Invoice() {
     };
   }, []);
 
+  // Load invoice number settings on page open
+useEffect(() => {
+  (async () => {
+    try {
+      const s = await getInvoiceNumberSettings();
+
+      setInvoiceNumberConfig({
+        autoGenerate: s.auto_generate,
+        manualMode: s.manual_mode,
+        prefix: s.prefix,
+nextNumber: String(s.next_number),
+      });
+
+      // immediately apply number to invoice form
+      if (s.auto_generate) {
+        update({
+number: s.prefix + String(s.next_number),
+        });
+      }
+    } catch (err) {
+      console.warn("Invoice number settings not found yet");
+    }
+  })();
+}, []);
+
+
   // 🔁 EDIT MODE: load existing invoice (including tax, discount, shipping, notes, terms)
   useEffect(() => {
     if (!isEditMode || !invoiceId) return;
@@ -346,7 +804,7 @@ export default function Invoice() {
           return {
             id: it.id || uid(),
             hsn: it.hsn || "",
-            name: it.description || it.name || "Item",
+            name: it.name || "Item",
             desc: it.description || "",
             qty,
             price,
@@ -508,12 +966,18 @@ export default function Invoice() {
         setSelectedCustomer(customer);
         initialSnapshotRef.current = JSON.stringify(mappedData);
         setDirty(false);
+
+        // 3️⃣ Capture payment information from backend for PDF display
+        setPaymentInfo({
+          paid_amount: Number(inv.paid_amount ?? 0) || 0,
+          outstanding_amount: Number(inv.outstanding_amount ?? 0) || 0,
+        });
       } catch (err) {
         console.error("Failed to load invoice for editing", err);
         alert("Could not load this invoice. See console for details.");
       }
     })();
-  }, [isEditMode, invoiceId, customers, profileApi]);
+  }, [isEditMode, invoiceId, customers]);
 
   // 🔄 Load tax groups from backend (and merge with preset slabs)
   useEffect(() => {
@@ -553,12 +1017,6 @@ export default function Invoice() {
     };
   }, []);
 
-  // helper: update invoice data
-  const update = (patch) => {
-    const next = { ...data, ...patch };
-    setData(next);
-  };
-
   const updateItem = (id, patch) => {
     const items = data.items.map((it) =>
       it.id === id ? { ...it, ...patch } : it
@@ -573,7 +1031,7 @@ export default function Invoice() {
         {
           id: uid(),
           hsn: "",
-          name: "New item",
+          name: "",
           desc: "",
           qty: 1,
           price: 0,
@@ -650,6 +1108,20 @@ export default function Invoice() {
       return { id: it.id, base, cgst, sgst, igst, utgst, gstTotal };
     });
   }, [data.items, data.taxTypes]);
+
+  const gstBreakdown = useMemo(() => {
+  const firstItem = data.items[0];
+  return {
+    cgstTotal: perLineTax.reduce((s, t) => s + t.cgst, 0),
+    sgstTotal: perLineTax.reduce((s, t) => s + t.sgst, 0),
+    igstTotal: perLineTax.reduce((s, t) => s + t.igst, 0),
+    utgstTotal: perLineTax.reduce((s, t) => s + t.utgst, 0),
+    cgstRate: firstItem?.cgstPct || 0,
+    sgstRate: firstItem?.sgstPct || 0,
+    igstRate: firstItem?.igstPct || 0,
+    utgstRate: firstItem?.utgstPct || 0,
+  };
+}, [data.items, perLineTax]);
 
   // discount amount (derived)
   const discountAmount = useMemo(() => {
@@ -905,181 +1377,27 @@ export default function Invoice() {
   }
 
   /* ---------- Build PDF ---------- */
-  async function buildPdf() {
-    const el = printRef.current;
-    if (!el) {
-      console.warn("printRef not available");
-      return null;
-    }
 
-    await new Promise((r) => setTimeout(r, 350));
-
-    const elRect = el.getBoundingClientRect();
-    const elScrollWidth = el.scrollWidth || Math.ceil(elRect.width);
-    const elScrollHeight = el.scrollHeight || Math.ceil(elRect.height);
-
-    let baseScale = Math.max(
-      2,
-      Math.min(4, Math.round(window.devicePixelRatio || 2))
-    );
-    const html2Options = {
-      scale: baseScale,
-      useCORS: true,
-      backgroundColor: "#ffffff",
-      width: elScrollWidth,
-      height: elScrollHeight,
-      windowWidth: Math.max(
-        document.documentElement.clientWidth,
-        elScrollWidth
-      ),
-      windowHeight: Math.max(
-        document.documentElement.clientHeight,
-        elScrollHeight
-      ),
-    };
-
-    let canvas;
-    try {
-      canvas = await html2canvas(el, html2Options);
-    } catch (err) {
-      console.warn(
-        "html2canvas first attempt failed, retrying with safer options",
-        err
-      );
-    }
-
-    if (!canvas || !canvas.width || !canvas.height) {
-      try {
-        const fallbackOptions = {
-          scale: 2,
-          useCORS: true,
-          backgroundColor: "#ffffff",
-        };
-        canvas = await html2canvas(el, fallbackOptions);
-      } catch (err) {
-        console.error("html2canvas retry failed", err);
-        return null;
-      }
-    }
-
-    if (!canvas || !canvas.width || !canvas.height) {
-      console.error(
-        "Failed to render invoice to canvas: invalid canvas size",
-        canvas
-      );
-      return null;
-    }
-
-    const imgWidthPt = 595.28;
-    const imgHeightPt = 841.89;
-    const pdf = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
-
-    let ratio = Number(imgWidthPt) / Number(canvas.width);
-    if (!isFinite(ratio) || ratio <= 0) {
-      console.warn("Invalid ratio computed; falling back to 1");
-      ratio = 1;
-    }
-    const pageHeightPx = Number(imgHeightPt) / ratio;
-
-    let positionPx = 0;
-    let pageIndex = 0;
-
-    while (positionPx < canvas.height) {
-      const sliceHeight = Math.min(pageHeightPx, canvas.height - positionPx);
-      if (!isFinite(sliceHeight) || sliceHeight <= 0) break;
-
-      const pageCanvas = document.createElement("canvas");
-      pageCanvas.width = canvas.width;
-      pageCanvas.height = Math.max(1, Math.round(sliceHeight));
-
-      const ctx = pageCanvas.getContext("2d");
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
-      ctx.drawImage(
-        canvas,
-        0,
-        Math.round(positionPx),
-        canvas.width,
-        pageCanvas.height,
-        0,
-        0,
-        pageCanvas.width,
-        pageCanvas.height
-      );
-
-      const jpgQuality = 0.78;
-      let imgData;
-      try {
-        imgData = pageCanvas.toDataURL("image/jpeg", jpgQuality);
-      } catch (err) {
-        console.warn("pageCanvas.toDataURL failed, trying PNG fallback", err);
-        try {
-          imgData = pageCanvas.toDataURL("image/png");
-        } catch (err2) {
-          console.error("Failed to encode page image", err2);
-          return null;
-        }
-      }
-
-      let imgHeightPtForThisPage = pageCanvas.height * ratio;
-      if (!isFinite(imgHeightPtForThisPage) || imgHeightPtForThisPage <= 0) {
-        imgHeightPtForThisPage = imgWidthPt;
-      }
-
-      if (pageIndex > 0) pdf.addPage();
-      try {
-        pdf.addImage(imgData, "JPEG", 0, 0, imgWidthPt, imgHeightPtForThisPage);
-      } catch (err) {
-        console.error("pdf.addImage failed", err);
-        try {
-          pdf.addImage(
-            imgData,
-            "PNG",
-            0,
-            0,
-            imgWidthPt,
-            imgHeightPtForThisPage
-          );
-        } catch (err2) {
-          console.error("pdf.addImage PNG fallback also failed", err2);
-          return null;
-        }
-      }
-
-      positionPx += pageHeightPx;
-      pageIndex += 1;
-    }
-
-    const safe = (s) =>
-      (s || "")
-        .toString()
-        .replace(/[^a-z0-9-_()+\[\]\s]/gi, "_")
-        .trim()
-        .replace(/\s+/g, "-");
-    const fileName =
-      `${safe(profileTop?.fullName)}_${safe(profileTop?.company)}_${safe(
-        data.to.name
-      )}_${safe(data.toCompany)}_${safe(data.number)}.pdf` || "invoice.pdf";
-
-    return { pdf, fileName };
-  }
 
   /* ---------- Actions: Download / Preview / Print ---------- */
-  async function handleDownload() {
-    const res = await buildPdf();
-    if (!res) return;
-    const { pdf, fileName } = res;
-    pdf.save(fileName);
-  }
+  function handleDownload() {
+  const iframe = document.querySelector('iframe[title="invoice-pdf"]');
+  if (!iframe || !iframe.contentWindow) return;
 
-  async function handlePreview() {
-    const res = await buildPdf();
-    if (!res) return;
-    const { pdf } = res;
-    const url = pdf.output("bloburl");
-    setPreviewUrl(url);
-    setPreviewOpen(true);
-  }
+  iframe.contentWindow.focus();
+  iframe.contentWindow.print(); // User chooses "Save as PDF"
+}
+
+
+  function handlePreview() {
+  // just open the printable iframe
+  const iframe = document.querySelector('iframe[title="invoice-pdf"]');
+  if (!iframe) return;
+
+  setPreviewUrl(iframe.src);
+  setPreviewOpen(true);
+}
+
 
   async function handlePreviewPrint() {
     try {
@@ -1196,16 +1514,37 @@ export default function Invoice() {
         return;
       }
 
-      // for new invoice, ensure unique number; for edit, keep current
+      // Use the invoice number from the form (user can edit it in both create and edit modes)
       let invoiceNumberToUse = data.number || DEFAULT_INV.number;
+
+      // Only do auto-numbering for new invoices (not edit mode)
       if (!isEditMode) {
-        invoiceNumberToUse = await ensureUniqueInvoiceNumber(
-          invoiceNumberToUse
-        );
-        if (invoiceNumberToUse !== data.number) {
-          update({ number: invoiceNumberToUse });
+        try {
+          const settings = await getInvoiceNumberSettings();
+          
+          if (settings.auto_generate && !settings.manual_mode) {
+            // Auto-generate mode - use the next number from settings
+            const numStr = String(settings.next_number);
+            invoiceNumberToUse = `${settings.prefix}${numStr}`;
+            
+            // Update will happen in perform_create, but update locally for consistency
+            if (invoiceNumberToUse !== data.number) {
+              update({ number: invoiceNumberToUse });
+            }
+          }
+          // Manual mode - user's typed number will be used as-is
+          // Hybrid rules are handled in perform_create on backend
+        } catch (e) {
+          console.warn("Failed to fetch settings for invoice number", e);
+          // Fallback to existing logic - ensure uniqueness for new invoices
+          invoiceNumberToUse = await ensureUniqueInvoiceNumber(invoiceNumberToUse);
+          if (invoiceNumberToUse !== data.number) {
+            update({ number: invoiceNumberToUse });
+          }
         }
       }
+      // For edit mode, just use whatever number the user entered
+      // The backend will handle uniqueness validation
 
       // raw sums
       const rawTaxC = perLineTax.reduce((s, t) => s + t.cgst, 0);
@@ -1266,48 +1605,66 @@ export default function Invoice() {
           ? { taxGroupId: taxGroupIdToSend }
           : {}),
 
-        items: data.items.map((it) => ({
-          id: Number.isInteger(it.id) ? it.id : undefined,
-          description: it.name || it.desc || "",
-          quantity: Number(it.qty) || 0,
-          price: money(it.price),
-          hsn: it.hsn || "",          // ✅ IMPORTANT
-        })),
+items: data.items.map((it) => ({
+  id: Number.isInteger(it.id) ? it.id : undefined,
+  name: it.name || "",
+  description: it.desc && it.desc.trim() !== "" ? it.desc : ".",
+  quantity: Number(it.qty) || 0,
+  price: money(it.price),
+  hsn: it.hsn || "",
+  // ADD THESE GST PERCENTAGE FIELDS - CRITICAL!
+  gst_pct: Number(it.gstPct) || 0,
+  cgst_pct: Number(it.cgstPct) || 0,
+  sgst_pct: Number(it.sgstPct) || 0,
+  igst_pct: Number(it.igstPct) || 0,
+  utgst_pct: Number(it.utgstPct) || 0,
+})),
       };
 
-      let saved;
-      if (isEditMode) {
-        // UPDATE existing invoice
-        saved = await updateInvoice(invoiceId, payload);
-        try {
-          await addCustomerHistory(matched.id, "invoice_updated", {
-            invoice_number: saved.invoice_number || saved.id,
-          });
-        } catch (e) {}
-      } else {
-        // CREATE new invoice
-        saved = await createInvoice(payload);
-        try {
-          await addCustomerHistory(matched.id, "invoice_created", {
-            invoice_number: saved.invoice_number || saved.id,
-          });
-        } catch (e) {}
-      }
-
+    let saved;
+if (isEditMode) {
+  // UPDATE existing invoice
+  saved = await updateInvoice(invoiceId, payload);
+  try {
+    await addCustomerHistory(matched.id, "invoice_updated", {
+      invoice_number: saved.invoice_number || saved.id,
+    });
+  } catch (e) {}
+  
+  // Show success message and redirect to split view
+  const msg = "Invoice updated successfully.";
+  setSavedPopup({ show: true, msg });
+  setTimeout(() => {
+    setSavedPopup({ show: false, msg: "" });
+    // REDIRECT: Use the saved invoice ID (or fallback to invoiceId)
+    nav(`/history?view=split&invoice=${saved.id || invoiceId}`);
+  }, 1500);
+  
+} else {
+  // CREATE new invoice
+  saved = await createInvoice(payload);
+  try {
+    await addCustomerHistory(matched.id, "invoice_created", {
+      invoice_number: saved.invoice_number || saved.id,
+    });
+  } catch (e) {}
+  
+  // Show success message and redirect to split view
+  const msg = "Invoice created successfully.";
+  setSavedPopup({ show: true, msg });
+  setTimeout(() => {
+    setSavedPopup({ show: false, msg: "" });
+    // REDIRECT: Use the newly created invoice ID
+    nav(`/history?view=split&invoice=${saved.id}`);
+  }, 1500);
+}
+      // Clear dirty state
       initialSnapshotRef.current = JSON.stringify({
         ...data,
         number: invoiceNumberToUse,
       });
       setDirty(false);
 
-      const msg = isEditMode
-        ? "Invoice updated successfully."
-        : invoiceNumberToUse !== data.number
-        ? `Invoice number already existed. Saved as ${invoiceNumberToUse}.`
-        : "Invoice saved successfully.";
-
-      setSavedPopup({ show: true, msg });
-      setTimeout(() => setSavedPopup({ show: false, msg: "" }), 3000);
     } catch (err) {
       console.error("Save invoice failed", err);
 
@@ -1332,27 +1689,14 @@ export default function Invoice() {
 
           update({ number: newNumber });
 
-          setSavedPopup({
-            show: true,
-            msg:
-              backendMsg ||
-              `Invoice number already existed. Updated to ${newNumber}. Click Save again.`,
-          });
-
-          setTimeout(
-            () => setSavedPopup({ show: false, msg: "" }),
-            2500
+          alert(
+            backendMsg ||
+            `Invoice number already existed. Updated to ${newNumber}. Click Save again.`
           );
         } else {
-          setSavedPopup({
-            show: true,
-            msg:
-              backendMsg ||
-              "Invoice number already exists. Please change it.",
-          });
-          setTimeout(
-            () => setSavedPopup({ show: false, msg: "" }),
-            2500
+          alert(
+            backendMsg ||
+            "Invoice number already exists. Please change it."
           );
         }
       } else {
@@ -1465,51 +1809,18 @@ export default function Invoice() {
               </div>
             </div>
             
+            {/* Only show Save/Update button */}
             {(hasCustomerSelected || isEditMode) ? (
               <div className="flex flex-wrap gap-3">
-              <button
-                className="px-5 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-all duration-200 flex items-center gap-2 shadow-sm"
-                onClick={saveInvoice}
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                </svg>
-                {isEditMode ? "Update Invoice" : "Save Draft"}
-              </button>
-
-              <button
-                className="px-5 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 rounded-xl transition-all duration-200 flex items-center gap-2 shadow-lg hover:shadow-xl"
-                onClick={handlePreview}
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                </svg>
-                Preview PDF
-              </button>
-
-              <button
-                className="px-5 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 rounded-xl transition-all duration-200 flex items-center gap-2 shadow-lg hover:shadow-xl"
-                onClick={handleDownload}
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
-                Download PDF
-              </button>
-
-                {isEditMode && (
-                  <button
-                    className="px-5 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 rounded-xl transition-all duration-200 flex items-center gap-2 shadow-lg hover:shadow-xl"
-                    onClick={() => nav(`/invoice/${invoiceId}/payment`)}
-                    title="Record a payment for this invoice"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
-                    </svg>
-                    Record Payment
-                  </button>
-                )}
+                <button
+                  className="px-5 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 rounded-xl transition-all duration-200 flex items-center gap-2 shadow-lg hover:shadow-xl"
+                  onClick={saveInvoice}
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                  </svg>
+                  {isEditMode ? "Update Invoice" : "Save Draft"}
+                </button>
               </div>
             ) : null}
           </div>
@@ -1518,31 +1829,36 @@ export default function Invoice() {
           {(hasCustomerSelected || isEditMode) && (
             <div className="mt-6 pt-6 border-t border-gray-100">
               <div className="flex flex-wrap items-center gap-6">
-                <div className="flex items-center gap-3">
-                  <div className="text-sm font-medium text-gray-700">Invoice #</div>
-                  <input
-                    className="px-4 py-2 bg-gray-50 border border-gray-300 rounded-xl text-gray-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent w-40"
-                    value={data.number}
-                    disabled={isEditMode}
-                    onChange={(e) => !isEditMode && update({ number: e.target.value })}
-                  />
-                  {!isEditMode && (
-                    <button
-                      className="px-3 py-2 text-sm font-medium text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors duration-200"
-                      onClick={() => {
-                        const m = (data.number || "").match(/(\D*)(\d+)/);
-                        if (!m) return update({ number: data.number + "-1" });
-                        const prefix = m[1];
-                        const n = String(
-                          parseInt(m[2] || "0", 10) + 1
-                        ).padStart(m[2].length, "0");
-                        update({ number: prefix + n });
-                      }}
-                    >
-                      Auto Next
-                    </button>
-                  )}
-                </div>
+               <div className="flex items-center gap-3">
+  <div className="text-sm font-medium text-gray-700">Invoice #</div>
+  <div className="relative">
+    <input
+  className="px-4 py-2 bg-gray-50 border border-gray-300 rounded-xl text-gray-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent w-40 pr-10"
+  value={data.number}
+  disabled={invoiceNumberConfig.autoGenerate && !isEditMode}
+  onChange={(e) => update({ number: e.target.value })}
+/>
+    <button
+      className="absolute right-2 top-1/2 transform -translate-y-1/2 p-1 text-gray-400 hover:text-blue-600 hover:bg-blue-50/50 rounded transition-colors duration-200"
+      onClick={() => setInvoiceNumberModalOpen(true)}
+      title="Configure invoice number settings"
+      type="button"
+    >
+      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+      </svg>
+    </button>
+  </div>
+  <button
+    className="px-3 py-2 text-sm font-medium text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+    onClick={handleAutoNextClick}
+    disabled={isEditMode}
+    title={isEditMode ? "Cannot auto-next in edit mode" : "Generate next invoice number"}
+  >
+    Auto Next
+  </button>
+</div>
 
                 <div className="flex items-center gap-3">
                   <div className="text-sm font-medium text-gray-700">Currency</div>
@@ -1559,18 +1875,7 @@ export default function Invoice() {
                   </select>
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <div className="text-sm font-medium text-gray-700">Template</div>
-                  <button
-                    className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors duration-200"
-                    onClick={() => setShowTemplateSelector(true)}
-                  >
-                    <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
-                    </svg>
-                    {templates[selectedTemplate]?.name || "Select Template"}
-                  </button>
-                </div>
+                {/* REMOVED Template selector from Invoice header */}
               </div>
             </div>
           )}
@@ -1737,17 +2042,15 @@ export default function Invoice() {
                   </svg>
                   Customer Details
                 </h2>
-                {!isEditMode && (
-                  <button
-                    className="px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 rounded-xl transition-all duration-200 flex items-center gap-2"
-                    onClick={() => setPickerOpen(true)}
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                    </svg>
-                    {data.to?.name || data.toCompany ? "Change Customer" : "Select Customer"}
-                  </button>
-                )}
+                <button
+                  className="px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 rounded-xl transition-all duration-200 flex items-center gap-2"
+                  onClick={() => setPickerOpen(true)}
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                  {data.to?.name || data.toCompany ? "Change Customer" : "Select Customer"}
+                </button>
               </div>
 
               {data.to?.name || data.toCompany ? (
@@ -1812,7 +2115,7 @@ export default function Invoice() {
                       </div>
                       <div className="flex items-center gap-2 mt-2">
                         <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z" />
                         </svg>
                         <span className="font-medium text-gray-700">Place of Supply:</span>
                         <span className="text-gray-800">{data.placeOfSupply || data.to.placeOfSupply || data.to.state || "—"}</span>
@@ -1911,27 +2214,23 @@ export default function Invoice() {
                   </div>
                 </>
               ) : (
-                <div className="text-center py-8">
-                  <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gray-100 flex items-center justify-center">
-                    <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                    </svg>
-                  </div>
-                  <h3 className="text-lg font-medium text-gray-700 mb-2">No Customer Selected</h3>
-                  <p className="text-gray-500 mb-6">
-                    {isEditMode 
-                      ? "Customer information is fixed for this invoice." 
-                      : "Select a customer to start creating your invoice."}
-                  </p>
-                  {!isEditMode && (
-                    <button
-                      className="px-6 py-3 text-white bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 rounded-xl font-medium transition-all duration-200 shadow-md hover:shadow-lg"
-                      onClick={() => setPickerOpen(true)}
-                    >
-                      Select Customer
-                    </button>
-                  )}
-                </div>
+                  <div className="text-center py-8">
+    <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gray-100 flex items-center justify-center">
+      <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+      </svg>
+    </div>
+    <h3 className="text-lg font-medium text-gray-700 mb-2">No Customer Selected</h3>
+    <p className="text-gray-500 mb-6">
+      Select a customer for this invoice
+    </p>
+    <button
+      className="px-6 py-3 text-white bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 rounded-xl font-medium transition-all duration-200 shadow-md hover:shadow-lg"
+      onClick={() => setPickerOpen(true)}
+    >
+      Select Customer
+    </button>
+  </div>
               )}
             </motion.div>
           </div>
@@ -2017,15 +2316,26 @@ export default function Invoice() {
 
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <div className="text-xs font-medium text-gray-600 mb-1">HSN / SAC</div>
-                        <input
-                          className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                          placeholder="HSN / SAC"
-                          value={it.hsn || ""}
-                          onChange={(e) => updateItem(it.id, { hsn: e.target.value })}
-                        />
-                      </div>
-
+  <div className="text-xs font-medium text-gray-600 mb-1">HSN / SAC</div>
+  <input
+className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"    placeholder="HSN / SAC"
+    value={it.hsn || ""}
+    onChange={(e) => {
+      // Remove all non-digit characters and limit to 8 digits
+      const value = e.target.value.replace(/\D/g, '').substring(0, 8);
+      updateItem(it.id, { hsn: value });
+    }}
+    onBlur={(e) => {
+      // Add format hint on blur if invalid
+      const value = e.target.value.replace(/\D/g, '');
+      if (value && value.length !== 4 && value.length !== 6 && value.length !== 8) {
+        alert("HSN must be 4, 6, or 8 digits\nSAC must be 6 digits");
+      }
+    }}
+    pattern="[0-9]*"
+    inputMode="numeric"
+  />
+</div>
                       <div>
                         <div className="text-xs font-medium text-gray-600 mb-1">Quantity</div>
                         <input
@@ -2104,14 +2414,27 @@ export default function Invoice() {
 
                       return (
                         <tr key={it.id} className="hover:bg-gray-50/50 transition-colors duration-150">
-                          <td className="py-4 px-6 align-top">
-                            <input
-                              className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent hover:border-gray-300"
-                              placeholder="HSN / SAC"
-                              value={it.hsn || ""}
-                              onChange={(e) => updateItem(it.id, { hsn: e.target.value })}
-                            />
-                          </td>
+                          <td className="py-4 px-4 align-top">
+  <input
+    className="w-28 px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent hover:border-gray-300"
+    placeholder="HSN / SAC"
+    value={it.hsn || ""}
+    onChange={(e) => {
+      // Remove all non-digit characters and limit to 8 digits
+      const value = e.target.value.replace(/\D/g, '').substring(0, 8);
+      updateItem(it.id, { hsn: value });
+    }}
+    onBlur={(e) => {
+      // Add format hint on blur if invalid
+      const value = e.target.value.replace(/\D/g, '');
+      if (value && value.length !== 4 && value.length !== 6 && value.length !== 8) {
+        alert("HSN must be 4, 6, or 8 digits\nSAC must be 6 digits");
+      }
+    }}
+    pattern="[0-9]*"
+    inputMode="numeric"
+  />
+</td>
                           <td className="py-4 px-6 align-top">
                             <input
                               className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm mb-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent hover:border-gray-300"
@@ -2243,7 +2566,9 @@ export default function Invoice() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                           </svg>
                         </button>
-                      )}
+                      )
+
+                      }
 
                       {taxDropdownOpen && (
                         <div className="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-lg max-h-64 overflow-auto">
@@ -2436,112 +2761,126 @@ export default function Invoice() {
               </div>
 
               {/* Right Column - Totals Summary */}
-              <div>
-                <div className="sticky top-6 bg-gradient-to-br from-gray-50 to-white rounded-2xl border border-gray-200 shadow-sm p-6">
-                  <h3 className="text-lg font-bold text-gray-800 mb-6 flex items-center gap-2">
-                    <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                    </svg>
-                    Invoice Summary
-                  </h3>
+<div>
+  <div className="sticky top-6 bg-gradient-to-br from-gray-50 to-white rounded-2xl border border-gray-200 shadow-sm p-6">
+    <h3 className="text-lg font-bold text-gray-800 mb-6 flex items-center gap-2">
+      <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+      </svg>
+      Invoice Summary
+    </h3>
 
-                  <div className="space-y-4">
-                    <div className="flex justify-between items-center py-3 border-b border-gray-100">
-                      <span className="text-gray-600">Subtotal</span>
-                      <span className="font-medium text-gray-800">{fmt(subtotal, data.currency)}</span>
-                    </div>
+    <div className="space-y-4">
+      <div className="flex justify-between items-center py-3 border-b border-gray-100">
+        <span className="text-gray-600">Subtotal</span>
+        <span className="font-medium text-gray-800">{fmt(subtotal, data.currency)}</span>
+      </div>
 
-                    {data.taxTypes?.CGST && (
-                      <div className="flex justify-between items-center py-2">
-                        <span className="text-gray-600">CGST</span>
-                        <span className="font-medium text-gray-800">
-                          {fmt(perLineTax.reduce((s, t) => s + t.cgst, 0), data.currency)}
-                        </span>
-                      </div>
-                    )}
-                    
-                    {data.taxTypes?.SGST && (
-                      <div className="flex justify-between items-center py-2">
-                        <span className="text-gray-600">SGST</span>
-                        <span className="font-medium text-gray-800">
-                          {fmt(perLineTax.reduce((s, t) => s + t.sgst, 0), data.currency)}
-                        </span>
-                      </div>
-                    )}
-                    
-                    {data.taxTypes?.IGST && (
-                      <div className="flex justify-between items-center py-2">
-                        <span className="text-gray-600">IGST</span>
-                        <span className="font-medium text-gray-800">
-                          {fmt(perLineTax.reduce((s, t) => s + t.igst, 0), data.currency)}
-                        </span>
-                      </div>
-                    )}
-                    
-                    {data.taxTypes?.UTGST && (
-                      <div className="flex justify-between items-center py-2">
-                        <span className="text-gray-600">UTGST</span>
-                        <span className="font-medium text-gray-800">
-                          {fmt(perLineTax.reduce((s, t) => s + t.utgst, 0), data.currency)}
-                        </span>
-                      </div>
-                    )}
+      {/* Get current tax rate */}
+      {(() => {
+  // Get the FIRST item's GST percentages (they should all be the same when using tax groups)
+  const firstItem = data.items[0];
+  const gstRate = firstItem?.gstPct || 0;
+  const cgstRate = firstItem?.cgstPct || 0;
+  const sgstRate = firstItem?.sgstPct || 0;
+  const igstRate = firstItem?.igstPct || 0;
+  
+  return (
+    <>
+      {data.taxTypes?.CGST && cgstRate > 0 && (
+        <div className="flex justify-between items-center py-2">
+          <span className="text-gray-600">CGST ({cgstRate}%)</span>
+          <span className="font-medium text-gray-800">
+            {fmt(perLineTax.reduce((s, t) => s + t.cgst, 0), data.currency)}
+          </span>
+        </div>
+      )}
+      
+      {data.taxTypes?.SGST && sgstRate > 0 && (
+        <div className="flex justify-between items-center py-2">
+          <span className="text-gray-600">SGST ({sgstRate}%)</span>
+          <span className="font-medium text-gray-800">
+            {fmt(perLineTax.reduce((s, t) => s + t.sgst, 0), data.currency)}
+          </span>
+        </div>
+      )}
+      
+      {data.taxTypes?.IGST && igstRate > 0 && (
+        <div className="flex justify-between items-center py-2">
+          <span className="text-gray-600">IGST ({igstRate}%)</span>
+          <span className="font-medium text-gray-800">
+            {fmt(perLineTax.reduce((s, t) => s + t.igst, 0), data.currency)}
+          </span>
+        </div>
+      )}
+      
+      {data.taxTypes?.UTGST && (
+        <div className="flex justify-between items-center py-2">
+          <span className="text-gray-600">UTGST ({gstRate}%)</span>
+          <span className="font-medium text-gray-800">
+            {fmt(perLineTax.reduce((s, t) => s + t.utgst, 0), data.currency)}
+          </span>
+        </div>
+      )}
 
-                    {!data.taxTypes?.CGST &&
-                      !data.taxTypes?.SGST &&
-                      !data.taxTypes?.IGST &&
-                      !data.taxTypes?.UTGST &&
-                      data.taxTypes?.GST && (
-                        <div className="flex justify-between items-center py-2">
-                          <span className="text-gray-600">GST</span>
-                          <span className="font-medium text-gray-800">
-                            {fmt(perLineTax.reduce((s, t) => s + t.gstTotal, 0), data.currency)}
-                          </span>
-                        </div>
-                      )}
+      {!data.taxTypes?.CGST &&
+        !data.taxTypes?.SGST &&
+        !data.taxTypes?.IGST &&
+        !data.taxTypes?.UTGST &&
+        data.taxTypes?.GST && gstRate > 0 && (
+          <div className="flex justify-between items-center py-2">
+            <span className="text-gray-600">GST ({gstRate}%)</span>
+            <span className="font-medium text-gray-800">
+              {fmt(perLineTax.reduce((s, t) => s + t.gstTotal, 0), data.currency)}
+            </span>
+          </div>
+        )}
+    </>
+  );
+})()}
 
-                    {shippingN > 0 && (
-                      <div className="flex justify-between items-center py-2">
-                        <span className="text-gray-600">Shipping</span>
-                        <span className="font-medium text-gray-800">{fmt(shippingN, data.currency)}</span>
-                      </div>
-                    )}
+      {shippingN > 0 && (
+        <div className="flex justify-between items-center py-2">
+          <span className="text-gray-600">Shipping</span>
+          <span className="font-medium text-gray-800">{fmt(shippingN, data.currency)}</span>
+        </div>
+      )}
 
-                    {discountAmount > 0 && (
-                      <div className="flex justify-between items-center py-2">
-                        <span className="text-gray-600">Discount</span>
-                        <span className="font-medium text-red-600">-{fmt(discountAmount, data.currency)}</span>
-                      </div>
-                    )}
+      {discountAmount > 0 && (
+        <div className="flex justify-between items-center py-2">
+          <span className="text-gray-600">Discount</span>
+          <span className="font-medium text-red-600">-{fmt(discountAmount, data.currency)}</span>
+        </div>
+      )}
 
-                    <div className="my-4 border-t border-gray-300"></div>
-                    
-                    <div className="flex justify-between items-center py-4 bg-gradient-to-r from-blue-50 to-blue-100 rounded-xl px-4">
-                      <span className="text-lg font-bold text-gray-800">Total</span>
-                      <span className="text-2xl font-bold text-gray-900">
-                        {fmt(
-                          Math.max(
-                            0,
-                            subtotal -
-                              discountAmount +
-                              perLineTax.reduce(
-                                (s, t) => s + t.cgst + t.sgst + t.igst + t.utgst,
-                                0
-                              ) +
-                              shippingN
-                          ),
-                          data.currency
-                        )}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
+      <div className="my-4 border-t border-gray-300"></div>
+      
+      <div className="flex justify-between items-center py-4 bg-gradient-to-r from-blue-50 to-blue-100 rounded-xl px-4">
+        <span className="text-lg font-bold text-gray-800">Total</span>
+        <span className="text-2xl font-bold text-gray-900">
+          {fmt(
+            Math.max(
+              0,
+              subtotal -
+                discountAmount +
+                perLineTax.reduce(
+                  (s, t) => s + t.cgst + t.sgst + t.igst + t.utgst,
+                  0
+                ) +
+                shippingN
+            ),
+            data.currency
+          )}
+        </span>
+      </div>
+    </div>
+  </div>
+</div>
             </div>
           </motion.div>
         )}
 
-        {/* PRINT AREA - Hidden for PDF generation */}
+                {/* PRINT AREA - Hidden for PDF generation */}
         <div
           ref={printRef}
           style={
@@ -2574,56 +2913,43 @@ export default function Invoice() {
                 <div
                   key={"page-" + idx}
                   style={{
-                    width: "210mm",
-                    height: "297mm",
+                    width: "208mm",
+                    minHeight: "295mm",
+                    height: "auto",
                     boxSizing: "border-box",
                     pageBreakAfter: "always",
-                    overflow: "hidden",
                     background: "#fff",
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "stretch",
-                    justifyContent: "flex-start",
-                    padding: "10mm",
+                    position: "relative",
+                    margin: "0 auto",
+                    border: "1mm solid #000",
+                    padding: "12px",
                   }}
                 >
-                  {/* Border box */}
-                  <div
-                    style={{
-                      boxSizing: "border-box",
-                      border: "1px solid #000",
-                      flex: "1 1 auto",
-                      display: "flex",
-                      flexDirection: "column",
-                      padding: "0.5mm",
-                      overflow: "hidden",
-                    }}
-                  >
-                    {/* Inner content area */}
-                    <div style={{ flex: 1, overflow: "hidden" }}>
-                      <InvoicePrint
-                        data={pageData}
-                        profile={profileTop}
-                        subtotal={subtotal}
-                        perLineTax={perLineTax}
-                        fmt={fmt}
-                        logo={logoUrl}
-                        previewOpen={false}
-                        templateId={selectedTemplate}
-                        pageIndex={idx}
-                        totalPages={totalPages}
-                        showTotals={showTotals}
-                        startIndex={startIndex}
-                        billingMode={data.billingMode || "BUSINESS"}
-                      />
-                    </div>
-                  </div>
+                  {/* <InvoicePrint
+                    data={pageData}
+                    profile={profileTop}
+                    subtotal={subtotal}
+                    perLineTax={perLineTax}
+                    fmt={fmt}
+                    logo={logoUrl}
+                    previewOpen={false}
+                    templateId={selectedTemplate}
+                    pageIndex={idx}
+                    totalPages={totalPages}
+                    showTotals={showTotals}
+                    startIndex={startIndex}
+                    billingMode={data.billingMode || "BUSINESS"}
+                    paymentInfo={paymentInfo}
+                    gstBreakdown={gstBreakdown}
+                  /> */}
 
                   {/* Footer */}
                   <div
                     style={{
-                      marginTop: "6px",
-                      alignSelf: "stretch",
+                      position: "absolute",
+                      bottom: "10px",
+                      left: 0,
+                      right: 0,
                       textAlign: "center",
                     }}
                   >
@@ -2631,7 +2957,6 @@ export default function Invoice() {
                       style={{
                         fontSize: 12,
                         color: "#6b7280",
-                        paddingTop: "6px",
                       }}
                     >
                       <span
@@ -2663,27 +2988,55 @@ export default function Invoice() {
         </div>
       </main>
 
-      {/* Saved Popup */}
-      {savedPopup.show && (
-        <motion.div
-          initial={{ y: 20, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: 20, opacity: 0 }}
-          className="fixed right-6 bottom-6 bg-white border border-gray-300 rounded-2xl shadow-xl p-4 z-50 min-w-[300px]"
-        >
+{/* Saved Popup */}
+{savedPopup.show && (
+  <div className="fixed inset-0 z-50 pointer-events-none">
+    <div className="absolute top-4 md:top-6 left-1/2 transform -translate-x-1/2 w-full max-w-md px-4">
+      <motion.div
+        initial={{ y: -20, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: -20, opacity: 0 }}
+        className="rounded-xl bg-gradient-to-r from-green-500 to-green-600 text-white shadow-2xl overflow-hidden pointer-events-auto"
+      >
+        <div className="p-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center">
-              <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+            <div className="flex-shrink-0">
+              <div className="w-8 h-8 md:w-10 md:h-10 rounded-full bg-white/20 flex items-center justify-center">
+                <svg className="w-4 h-4 md:w-5 md:h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+              </div>
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="font-bold text-sm md:text-base">Success!</div>
+              <div className="text-xs md:text-sm font-medium text-white/90 truncate">{savedPopup.msg}</div>
+            </div>
+            <button
+              onClick={() => setSavedPopup({ show: false, msg: "" })}
+              className="p-1 hover:bg-white/10 rounded-full transition-colors flex-shrink-0"
+              aria-label="Close notification"
+            >
+              <svg className="w-4 h-4 md:w-5 md:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
               </svg>
-            </div>
-            <div>
-              <div className="font-medium text-gray-800">Success!</div>
-              <div className="text-sm text-gray-600">{savedPopup.msg}</div>
-            </div>
+            </button>
           </div>
-        </motion.div>
-      )}
+          
+          {/* Progress bar */}
+          <div className="mt-3 h-1 bg-white/20 rounded-full overflow-hidden">
+            <motion.div
+              initial={{ width: "100%" }}
+              animate={{ width: "0%" }}
+              transition={{ duration: 3, ease: "linear" }}
+              className="h-full bg-white"
+              onAnimationComplete={() => setSavedPopup({ show: false, msg: "" })}
+            />
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  </div>
+)}
 
       {/* Customer Picker Modal */}
       <CustomerPicker
@@ -2691,83 +3044,91 @@ export default function Invoice() {
         customers={customers}
         onClose={() => setPickerOpen(false)}
         onAddCustomer={() => {
-          if (isEditMode) return;
-          nav("/customers?add=true&return=/invoice");
-          setPickerOpen(false);
-        }}
+  nav("/customers?add=true&return=/invoice");
+  setPickerOpen(false);
+}}
         onSelect={async (c) => {
-          const hasExistingCustomer = !!(data.to?.name || data.toCompany);
-          const hasInvoiceContent =
-            hasExistingCustomer ||
-            (data.items && data.items.length > 0) ||
-            subtotal > 0 ||
-            !!data.notes ||
-            !!data.terms ||
-            shippingN > 0 ||
-            discountAmount > 0;
+  // In edit mode, don't ask about resetting - just update the customer
+  // In create mode, ask about resetting if there's existing content
+  let resetInvoice = false;
+  const hasExistingCustomer = !!(data.to?.name || data.toCompany);
+  
+  if (!isEditMode) {
+    const hasInvoiceContent =
+      hasExistingCustomer ||
+      (data.items && data.items.length > 0) ||
+      subtotal > 0 ||
+      !!data.notes ||
+      !!data.terms ||
+      shippingN > 0 ||
+      discountAmount > 0;
+    
+    if (hasInvoiceContent) {
+      resetInvoice = window.confirm(
+        "You changed the customer. Do you want to reset items, discount, shipping and taxes for this customer?"
+      );
+    }
+  }
 
-          let resetInvoice = false;
-          if (hasInvoiceContent) {
-            resetInvoice = window.confirm(
-              "You changed the customer. Do you want to reset items, discount, shipping and taxes for this customer?"
-            );
-          }
+  // Always update customer fields
+  const patch = {
+    to: {
+      name: c.personName || "",
+      email: c.email || "",
+      phone: c.phone || "",
+      address: c.address || "",
+      state: c.state || "",
+      gstin: c.gstin || "",
+      placeOfSupply: c.placeOfSupply || "",
+    },
+    toCompany: c.companyName || "",
+    placeOfSupply: c.placeOfSupply || "",
+  };
 
-          // always set customer fields
-          const patch = {
-            to: {
-              name: c.personName || "",
-              email: c.email || "",
-              phone: c.phone || "",
-              address: c.address || "",
-              state: c.state || "",
-              gstin: c.gstin || "",
-              placeOfSupply: c.placeOfSupply || "",
-            },
-            toCompany: c.companyName || "",
-            placeOfSupply: c.placeOfSupply || "",
-          };
+  // Only reset invoice data if not in edit mode AND user confirmed
+  if (!isEditMode && resetInvoice) {
+    patch.items = [
+      {
+        id: uid(),
+        hsn: "",
+        name: "",
+        desc: "",
+        qty: 1,
+        price: 0,
+        gstPct: 0,
+        cgstPct: 0,
+        sgstPct: 0,
+        igstPct: 0,
+        utgstPct: 0,
+      },
+    ];
+    patch.discountPct = 0;
+    patch.discountMode = "PERCENT";
+    patch.discountAmountManual = 0;
+    patch.shipping = 0;
+    patch.taxTypes = {
+      GST: false,
+      CGST: false,
+      SGST: false,
+      IGST: false,
+      UTGST: false,
+    };
+    patch.taxGroupId = "";
+  }
 
-          if (resetInvoice) {
-            patch.items = [
-              {
-                id: uid(),
-                hsn: "",
-                name: "New item",
-                desc: "",
-                qty: 1,
-                price: 0,
-                gstPct: 0,
-                cgstPct: 0,
-                sgstPct: 0,
-                igstPct: 0,
-                utgstPct: 0,
-              },
-            ];
-            patch.discountPct = 0;
-            patch.discountMode = "PERCENT";
-            patch.discountAmountManual = 0;
-            patch.shipping = 0;
-            patch.taxTypes = {
-              GST: false,
-              CGST: false,
-              SGST: false,
-              IGST: false,
-              UTGST: false,
-            };
-            patch.taxGroupId = "";
-          }
+  // In edit mode, keep the existing invoice number
+  // In create mode, get new invoice number
+  if (!isEditMode) {
+    const nextNumber = await ensureUniqueInvoiceNumber(
+      data.number || DEFAULT_INV.number
+    );
+    patch.number = nextNumber;
+  }
 
-          // get next invoice number from backend
-          const nextNumber = await ensureUniqueInvoiceNumber(
-            data.number || DEFAULT_INV.number
-          );
-          patch.number = nextNumber;
-
-          update(patch);
-          setSelectedCustomer(c);
-          setPickerOpen(false);
-        }}
+  update(patch);
+  setSelectedCustomer(c);
+  setPickerOpen(false);
+}}
       />
 
       {/* PDF Preview Modal */}
@@ -2777,6 +3138,17 @@ export default function Invoice() {
         onClose={() => setPreviewOpen(false)}
         onPrint={handlePreviewPrint}
         onDownload={handleDownload}
+      />
+
+      {/* Invoice Number Configuration Modal */}
+      <InvoiceNumberConfigModal
+        open={invoiceNumberModalOpen}
+        config={invoiceNumberConfig}
+        onClose={() => setInvoiceNumberModalOpen(false)}
+        onSave={(newConfig) => {
+          setInvoiceNumberConfig(newConfig);
+          handleInvoiceNumberConfigChange(newConfig);
+        }}
       />
 
       {/* Custom Tax Slab Modal */}
@@ -2929,159 +3301,6 @@ export default function Invoice() {
           </div>
         </div>
       )}
-
-      {/* Template Selector Modal */}
-      <TemplateSelector
-        currentTemplate={selectedTemplate}
-        onTemplateSelect={setSelectedTemplate}
-        isOpen={showTemplateSelector}
-        onClose={() => setShowTemplateSelector(false)}
-      />
-    </div>
-  );
-}
-
-/* ---------- CustomerPicker ---------- */
-function CustomerPicker({ open, customers, onClose, onSelect, onAddCustomer }) {
-  const [q, setQ] = useState("");
-  const filtered = useMemo(() => {
-    const v = q.trim().toLowerCase();
-    if (!v) return customers;
-    return customers.filter((c) =>
-      [
-        c.personName,
-        c.companyName,
-        c.email,
-        c.phone,
-        c.gstin,
-        c.state,
-        c.address,
-        c.placeOfSupply,
-      ]
-        .filter(Boolean)
-        .some((s) => String(s).toLowerCase().includes(v))
-    );
-  }, [q, customers]);
-
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm grid place-items-center p-4 z-50">
-      <div className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl overflow-hidden">
-        <div className="bg-gradient-to-r from-blue-600 to-blue-700 p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-xl font-bold text-white">Select Customer</h3>
-              <p className="text-blue-100 text-sm mt-1">Choose a customer for this invoice</p>
-            </div>
-            <div className="flex gap-2">
-              <button 
-                className="px-4 py-2 text-sm font-medium text-white bg-white/20 hover:bg-white/30 rounded-xl transition-all duration-200 flex items-center gap-2"
-                onClick={onAddCustomer}
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                </svg>
-                Add Customer
-              </button>
-              <button 
-                className="p-2 text-white/80 hover:text-white hover:bg-white/10 rounded-lg transition-colors duration-200"
-                onClick={onClose}
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-          </div>
-          
-          <div className="mt-4 relative">
-            <svg className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-            <input
-              className="w-full px-12 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-blue-200 focus:outline-none focus:ring-2 focus:ring-white/50 focus:border-transparent"
-              placeholder="Search by name, company, email, phone, GSTIN, state, address…"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
-          </div>
-        </div>
-
-        <div className="max-h-[60vh] overflow-auto p-2">
-          {filtered.length === 0 ? (
-            <div className="text-center py-12">
-              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gray-100 flex items-center justify-center">
-                <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
-              </div>
-              <h4 className="text-gray-700 font-medium mb-2">No customers found</h4>
-              <p className="text-gray-500 text-sm">Try a different search term or add a new customer</p>
-            </div>
-          ) : (
-            <div className="grid gap-3 p-2">
-              {filtered.map((c) => (
-                <div key={c.id} className="rounded-xl border border-gray-200 bg-white p-4 hover:border-blue-300 hover:shadow-md transition-all duration-200">
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-start gap-3 mb-2">
-                        <div className="w-10 h-10 rounded-full bg-gradient-to-r from-blue-100 to-blue-200 flex items-center justify-center flex-shrink-0">
-                          <span className="text-blue-700 font-semibold">
-                            {(c.personName || "C")[0].toUpperCase()}
-                          </span>
-                        </div>
-                        <div>
-                          <div className="font-semibold text-gray-800">{c.personName}</div>
-                          <div className="text-sm text-gray-600 mt-1">{c.companyName || "—"}</div>
-                        </div>
-                      </div>
-                      
-                      <div className="grid sm:grid-cols-2 gap-3 text-sm">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                            </svg>
-                            <span className="text-gray-600">{c.phone || "—"}</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207" />
-                            </svg>
-                            <span className="text-gray-600">{c.email || "—"}</span>
-                          </div>
-                        </div>
-                        
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                            </svg>
-                            <span className="text-gray-600 font-mono text-xs">{c.gstin || "—"}</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                            </svg>
-                            <span className="text-gray-600">{c.state || "—"}</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    
-                    <button
-                      className="ml-4 px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 rounded-lg transition-all duration-200 flex-shrink-0 self-start"
-                      onClick={() => onSelect(c)}
-                    >
-                      Select
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
     </div>
   );
 }

@@ -19,9 +19,13 @@ import Profile from "./pages/Profile";
 import History from "./pages/History";
 import RecordPaymentPage from "./pages/RecordPayment"; // imported as RecordPaymentPage
 
+
+
 import { AnimatePresence } from "framer-motion";
 import Loading from "./components/Loading";
 import { isAuthenticated, logoutLocal } from "./lib/auth";
+import PremiumReturn from "./pages/PremiumReturn";
+
 
 function ProtectedRoute() {
   const authed = isAuthenticated();
@@ -54,6 +58,8 @@ function AnimatedRoutes() {
           <Route path="/" element={<Landing />} />
           <Route path="/signin" element={<SignIn />} />
           <Route path="/signup" element={<SignUp />} />
+          
+          
 
           {/* Protected */}
           <Route element={<ProtectedRoute />}>
@@ -68,6 +74,13 @@ function AnimatedRoutes() {
             <Route path="/invoice/:id" element={<Invoice />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/history" element={<History />} />
+            
+            {/* Premium Invoice Builder Routes */}
+            <Route path="/premium/return" element={<PremiumReturn />} />
+          
+            
+
+
 
             {/* Record Payment (full page) — duplicate route kept if you need both paths */}
             <Route

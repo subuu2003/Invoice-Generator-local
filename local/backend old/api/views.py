@@ -24,6 +24,7 @@ from .models import (
     AuditLog,
     Profile,
     TaxGroup,
+    InvoiceNumberSettings,
 )
 # import the recompute helper
 from . import models as models_module
@@ -40,6 +41,7 @@ from .serializers import (
     AuditLogSerializer,
     ProfileSerializer,
     TaxGroupSerializer,
+    InvoiceNumberSettingsSerializer,
 )
 
 
@@ -96,6 +98,18 @@ class MyProfileView(generics.RetrieveUpdateAPIView):
             profile = Profile.objects.create(user=self.request.user)
         return profile
 
+    def perform_update(self, serializer):
+        profile = serializer.save()
+        
+        # Handle logo removal if requested
+        remove_logo = self.request.data.get('removeLogo') == 'true'
+        if remove_logo and profile.logo:
+            # Delete the file from storage
+            profile.logo.delete(save=False)
+            # Set logo field to null/empty
+            profile.logo = None
+            profile.save()
+
 
 # ------------------------------
 # TAX GROUP CRUD
@@ -110,6 +124,23 @@ class TaxGroupViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
+
+
+# ------------------------------
+# INVOICE NUMBER SETTINGS API
+# ------------------------------
+class InvoiceNumberSettingsView(generics.RetrieveUpdateAPIView):
+    serializer_class = InvoiceNumberSettingsSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_object(self):
+        obj, _ = InvoiceNumberSettings.objects.get_or_create(
+            user=self.request.user
+        )
+        return obj
+
+    def perform_update(self, serializer):
+        serializer.save()
 
 
 # ------------------------------
@@ -210,6 +241,23 @@ class CustomerViewSet(viewsets.ModelViewSet):
                 payload=changes,
             )
 
+        def perform_destroy(self, instance):
+        # Create history record BEFORE deletion
+            CustomerHistory.objects.create(
+                customer=instance,  # Still exists at this point
+                user=self.request.user,
+                action_type="deleted",
+                payload={
+                    "personName": instance.personName,
+                    "companyName": instance.companyName,
+                    "email": instance.email,
+                    "id": instance.id,  # Store the ID in payload
+                },
+            )
+        
+        # Now delete the customer
+        instance.delete()        
+
 
 # ------------------------------
 # INVOICES with Enhanced Pagination
@@ -300,28 +348,73 @@ class InvoiceViewSet(viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
-        instance = serializer.save(user=self.request.user)
-
+        user = self.request.user
+        data = serializer.validated_data
+        
+        # Get or create invoice number settings for this user
+        settings, _ = InvoiceNumberSettings.objects.get_or_create(user=user)
+        
+        # -------------------------------
+        # AUTO-GENERATE MODE
+        # -------------------------------
+        if settings.auto_generate and not settings.manual_mode:
+            num_str = str(settings.next_number)
+            invoice_number = f"{settings.prefix}{num_str}"
+            
+            # Set the invoice number and advance counter
+            data["invoice_number"] = invoice_number
+            settings.next_number += 1
+            settings.save()
+        
+        # -------------------------------
+        # HYBRID MANUAL MODE
+        # -------------------------------
+        else:
+            raw = data.get("invoice_number", "")
+            
+            import re
+            m = re.match(r"^([A-Za-z\-]*)(\d+)$", raw)
+            
+            # Always save what user typed
+            data["invoice_number"] = raw
+            
+            if m:
+                prefix = m.group(1)
+                num = int(m.group(2))
+                
+                # 🔹 HYBRID RULE:
+                # If user entered a BIGGER number → move counter forward
+                if num >= settings.next_number:
+                    settings.prefix = prefix or settings.prefix
+                    settings.next_number = num + 1
+                    settings.save()
+        
+        # Save the invoice
+        invoice = serializer.save(user=user)
+        
+        # Create history entries
         InvoiceHistory.objects.create(
-            invoice=instance,
-            user=self.request.user,
+            invoice=invoice,
+            user=user,
             action_type="created",
             payload={
-                "invoice_number": instance.invoice_number,
-                "total_amount": str(instance.total_amount),
+                "invoice_number": invoice.invoice_number,
+                "total_amount": str(invoice.total_amount),
             },
         )
 
         CustomerHistory.objects.create(
-            customer=instance.customer,
-            user=self.request.user,
+            customer=invoice.customer,
+            user=user,
             action_type="invoice_created",
             payload={
-                "invoice_id": instance.id,
-                "invoice_number": instance.invoice_number,
-                "total_amount": str(instance.total_amount),
+                "invoice_id": invoice.id,
+                "invoice_number": invoice.invoice_number,
+                "total_amount": str(invoice.total_amount),
             },
         )
+        
+        return invoice
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -339,53 +432,52 @@ class InvoiceViewSet(viewsets.ModelViewSet):
 
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-# api/views.py (InvoiceViewSet)
-def destroy(self, request, *args, **kwargs):
-    """
-    SAFE DELETE:
-    - Snapshot invoice id/number
-    - Create InvoiceHistory with invoice=None (so no FK required)
-    - Optionally create CustomerHistory (best-effort)
-    - Then call super().destroy() to delete the invoice
-    """
-    invoice = self.get_object()
+    # api/views.py (InvoiceViewSet)
+    def destroy(self, request, *args, **kwargs):
+        """
+        SAFE DELETE:
+        - Snapshot invoice id/number
+        - Create InvoiceHistory with invoice=None (so no FK required)
+        - Optionally create CustomerHistory (best-effort)
+        - Then call super().destroy() to delete the invoice
+        """
+        invoice = self.get_object()
 
-    invoice_id = getattr(invoice, "id", None)
-    invoice_number = getattr(invoice, "invoice_number", None)
-    cust = getattr(invoice, "customer", None)
+        invoice_id = getattr(invoice, "id", None)
+        invoice_number = getattr(invoice, "invoice_number", None)
+        cust = getattr(invoice, "customer", None)
 
-    # create invoice history WITHOUT setting invoice FK (invoice=None)
-    try:
-        InvoiceHistory.objects.create(
-            invoice=None,
-            user=request.user,
-            action_type="deleted",
-            payload={
-                "invoice_id": invoice_id,
-                "invoice_number": invoice_number,
-            },
-        )
-    except Exception as e:
-        import logging
-        logging.getLogger(__name__).warning(
-            "Failed to create invoice deletion history (non-fatal): %s", e
-        )
-
-    # create a customer-side history entry too (best effort)
-    try:
-        if cust:
-            CustomerHistory.objects.create(
-                customer=cust,
+        # create invoice history WITHOUT setting invoice FK (invoice=None)
+        try:
+            InvoiceHistory.objects.create(
+                invoice=None,
                 user=request.user,
-                action_type="invoice_deleted",
-                payload={"invoice_id": invoice_id, "invoice_number": invoice_number},
+                action_type="deleted",
+                payload={
+                    "invoice_id": invoice_id,
+                    "invoice_number": invoice_number,
+                },
             )
-    except Exception:
-        pass
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).warning(
+                "Failed to create invoice deletion history (non-fatal): %s", e
+            )
 
-    # finally delete the invoice (this will remove the invoice row)
-    return super().destroy(request, *args, **kwargs)
+        # create a customer-side history entry too (best effort)
+        try:
+            if cust:
+                CustomerHistory.objects.create(
+                    customer=cust,
+                    user=request.user,
+                    action_type="invoice_deleted",
+                    payload={"invoice_id": invoice_id, "invoice_number": invoice_number},
+                )
+        except Exception:
+            pass
 
+        # finally delete the invoice (this will remove the invoice row)
+        return super().destroy(request, *args, **kwargs)
 
 
 # ------------------------------

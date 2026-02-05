@@ -11,7 +11,8 @@ export default function CleanBWTemplate({
   fmt = (v) => v,
   logo = null,
   previewOpen = false,
-  rupeesInWords
+  rupeesInWords,
+  paymentInfo = { paid_amount: 0, outstanding_amount: 0 }
 }) {
   const taxTypes = data.taxTypes || {};
   const cgstTotal = perLineTax.reduce((s, t) => s + (t.cgst || 0), 0);
@@ -92,15 +93,13 @@ export default function CleanBWTemplate({
         <div className="paper">
           <div className="top">
             <div className="brand">
-              {logo ? (
+              {logo && (
                 <div className="logo">
                   <img src={logo} alt="logo" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
                 </div>
-              ) : (
-                <div className="logo" style={{ display:'flex', alignItems:'center', justifyContent:'center', color:'#666', fontWeight:700 }}>{profile?.company?.slice?.(0,2) || "YC"}</div>
               )}
 
-              <div>
+              <div style={{ flex: 1 }}>
                 <div className="company">{profile?.fullName || profile?.company || "Your Company"}</div>
                 <div className="company-sub">{profile?.address ? profile.address.split('\n').map((l,i)=>(<div key={i}>{l}</div>)) : "Address line 1"}</div>
                 <div style={{ marginTop:6, fontSize:12, color:'#555' }}>{profile?.email || ''}{profile?.email && profile?.phone ? ' • ' : ''}{profile?.phone || ''}</div>
@@ -219,10 +218,28 @@ export default function CleanBWTemplate({
                 <div className="row"><div>Discount</div><div>-{fmt(discountAmt, data.currency)}</div></div>
                 <div className="row total"><div>Total</div><div>{fmt(total, data.currency)}</div></div>
 
-                <div style={{marginTop:12, textAlign:'right'}}>
-                  <div style={{fontSize:12, color:'#444'}}>Balance Due</div>
-                  <div style={{fontWeight:800, fontSize:20}}>{fmt(total, data.currency)}</div>
-                </div>
+                {paymentInfo?.paid_amount > 0 && (
+                  <div style={{marginTop:12, textAlign:'right'}}>
+                    <div style={{fontSize:12, color:'#444'}}>Payment Made</div>
+                    <div style={{fontWeight:800, fontSize:20}}>(-) {fmt(paymentInfo.paid_amount, data.currency)}</div>
+                  </div>
+                )}
+                {paymentInfo?.outstanding_amount > 0 ? (
+                  <div style={{marginTop:12, textAlign:'right'}}>
+                    <div style={{fontSize:12, color:'#444'}}>Balance Due</div>
+                    <div style={{fontWeight:800, fontSize:20}}>{fmt(paymentInfo.outstanding_amount, data.currency)}</div>
+                  </div>
+                ) : paymentInfo?.paid_amount > 0 ? (
+                  <div style={{marginTop:12, textAlign:'right'}}>
+                    <div style={{fontSize:12, color:'#444'}}>Balance Due</div>
+                    <div style={{fontWeight:800, fontSize:20}}>{fmt(0, data.currency)}</div>
+                  </div>
+                ) : (
+                  <div style={{marginTop:12, textAlign:'right'}}>
+                    <div style={{fontSize:12, color:'#444'}}>Balance Due</div>
+                    <div style={{fontWeight:800, fontSize:20}}>{fmt(total, data.currency)}</div>
+                  </div>
+                )}
               </div>
 
               <div className="signature">

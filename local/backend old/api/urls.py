@@ -11,7 +11,8 @@ from .views import (
     AuditLogViewSet,
     MyProfileView,
     TaxGroupViewSet,
-    CustomerDetailWithInvoicesView,  # Add this import
+    CustomerDetailWithInvoicesView,
+    InvoiceNumberSettingsView,  # Add this import
 )
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
@@ -38,4 +39,8 @@ urlpatterns = [
     
     # Customer detail with paginated invoices
     path("customers/<int:pk>/detail-with-invoices/", CustomerDetailWithInvoicesView.as_view(), name="customer-detail-with-invoices"),
+    
+    # Invoice number settings
+    path("invoice-number-settings/", InvoiceNumberSettingsView.as_view(), name="invoice-number-settings"),
+
 ]

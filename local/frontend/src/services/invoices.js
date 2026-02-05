@@ -67,23 +67,30 @@ export async function getInvoice(id) {
 export async function createInvoice(payload) {
   const body = { ...payload };
 
- // ---------------- CUSTOMER ----------------
-// Backend expects `customer` (FK), not `customer_id`
-if (!body.customer && (body.customer_id || body.customerId)) {
-  body.customer = Number(body.customer_id ?? body.customerId);
-}
-delete body.customer_id;
-delete body.customerId;
+  // ---------------- CUSTOMER ----------------
+  // Backend expects `customer` (FK), not `customer_id`
+  if (!body.customer && (body.customer_id || body.customerId)) {
+    body.customer = Number(body.customer_id ?? body.customerId);
+  }
+  delete body.customer_id;
+  delete body.customerId;
 
-
-  // items
+  // items with GST percentages
   if (!Array.isArray(body.items)) body.items = [];
 
   body.items = body.items.map((it) => ({
     id: Number.isInteger(it.id) ? it.id : undefined,
-    description: it.description || it.name || "",
+    name: it.name ?? "",
+    description: it.description ?? it.desc ?? "",
     quantity: Number(it.quantity ?? it.qty ?? 0) || 0,
     price: Number(it.price ?? 0) || 0,
+    hsn: it.hsn || "",
+    // CRITICAL: ADD GST PERCENTAGE FIELDS
+    gst_pct: Number(it.gst_pct ?? it.gstPct ?? 0) || 0,
+    cgst_pct: Number(it.cgst_pct ?? it.cgstPct ?? 0) || 0,
+    sgst_pct: Number(it.sgst_pct ?? it.sgstPct ?? 0) || 0,
+    igst_pct: Number(it.igst_pct ?? it.igstPct ?? 0) || 0,
+    utgst_pct: Number(it.utgst_pct ?? it.utgstPct ?? 0) || 0,
   }));
 
   // notes & terms
@@ -97,6 +104,18 @@ delete body.customerId;
     body.due_date = d.toISOString().slice(0, 10);
   }
 
+  // Log the payload for debugging
+  console.log("Creating invoice with payload:", {
+    ...body,
+    items: body.items.map(it => ({
+      ...it,
+      price: Number(it.price),
+      gst_pct: it.gst_pct,
+      cgst_pct: it.cgst_pct,
+      sgst_pct: it.sgst_pct
+    }))
+  });
+
   const r = await api.post("/invoices/", body);
   return r.data;
 }
@@ -107,19 +126,38 @@ delete body.customerId;
 export async function updateInvoice(id, payload) {
   const body = { ...payload };
 
-  // items mapping same as create
+  // items mapping same as create with GST percentages
   if (!Array.isArray(body.items)) body.items = [];
   body.items = body.items.map((it) => ({
     id: Number.isInteger(it.id) ? it.id : undefined,
-    description: it.description || it.name || "",
+    name: it.name ?? "",
+    description: it.description ?? it.desc ?? "",
     quantity: Number(it.quantity ?? it.qty ?? 0) || 0,
     price: Number(it.price ?? 0) || 0,
-    hsn: it.hsn || "",             // 👈 keep HSN on update
+    hsn: it.hsn || "",
+    // CRITICAL: ADD GST PERCENTAGE FIELDS
+    gst_pct: Number(it.gst_pct ?? it.gstPct ?? 0) || 0,
+    cgst_pct: Number(it.cgst_pct ?? it.cgstPct ?? 0) || 0,
+    sgst_pct: Number(it.sgst_pct ?? it.sgstPct ?? 0) || 0,
+    igst_pct: Number(it.igst_pct ?? it.igstPct ?? 0) || 0,
+    utgst_pct: Number(it.utgst_pct ?? it.utgstPct ?? 0) || 0,
   }));
 
   // notes & terms
   body.notes = body.notes || "";
   body.terms = body.terms || "";
+
+  // Log the payload for debugging
+  console.log("Updating invoice with payload:", {
+    ...body,
+    items: body.items.map(it => ({
+      ...it,
+      price: Number(it.price),
+      gst_pct: it.gst_pct,
+      cgst_pct: it.cgst_pct,
+      sgst_pct: it.sgst_pct
+    }))
+  });
 
   const r = await api.put(`/invoices/${id}/`, body);
   return r.data;
@@ -133,17 +171,20 @@ export async function patchInvoice(id, payload) {
 
   if (body.items) {
     if (!Array.isArray(body.items)) body.items = [];
-    // items
-  if (!Array.isArray(body.items)) body.items = [];
-
     body.items = body.items.map((it) => ({
       id: Number.isInteger(it.id) ? it.id : undefined,
-      description: it.description || it.name || "",
+      name: it.name ?? "",
+      description: it.description ?? it.desc ?? "",
       quantity: Number(it.quantity ?? it.qty ?? 0) || 0,
       price: Number(it.price ?? 0) || 0,
-      hsn: it.hsn || "",           // 👈 keep HSN on patch too
+      hsn: it.hsn || "",
+      // CRITICAL: ADD GST PERCENTAGE FIELDS HERE TOO
+      gst_pct: Number(it.gst_pct ?? it.gstPct ?? 0) || 0,
+      cgst_pct: Number(it.cgst_pct ?? it.cgstPct ?? 0) || 0,
+      sgst_pct: Number(it.sgst_pct ?? it.sgstPct ?? 0) || 0,
+      igst_pct: Number(it.igst_pct ?? it.igstPct ?? 0) || 0,
+      utgst_pct: Number(it.utgst_pct ?? it.utgstPct ?? 0) || 0,
     }));
-
   }
 
   body.notes = body.notes ?? "";
@@ -159,5 +200,26 @@ export async function patchInvoice(id, payload) {
 export async function deleteInvoice(id) {
   if (!id) return null;
   const r = await api.delete(`/invoices/${id}/`);
+  return r.data;
+}
+
+/**
+ * GET invoice number settings
+ */
+export async function getInvoiceNumberSettings() {
+  const r = await api.get("/invoice-number-settings/");
+  return r.data;
+}
+
+/**
+ * UPDATE invoice number settings
+ */
+export async function updateInvoiceNumberSettings(data) {
+  const r = await api.put("/invoice-number-settings/", {
+    auto_generate: data.autoGenerate ?? data.auto_generate,
+    manual_mode: data.manualMode ?? data.manual_mode,
+    prefix: data.prefix ?? "INV-",
+    next_number: Number(data.nextNumber ?? data.next_number ?? 1),
+  });
   return r.data;
 }

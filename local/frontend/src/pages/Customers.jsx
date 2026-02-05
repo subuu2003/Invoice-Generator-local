@@ -88,8 +88,6 @@ function CustomerFormPage({ initial, onCancel, onSave }) {
     if (!form.companyName.trim()) e.companyName = "Company name is required.";
     if (!form.email.trim()) e.email = "Email is required.";
     else if (!emailOk(form.email)) e.email = "Enter a valid email.";
-    if (!form.phone.trim()) e.phone = "Phone is required.";
-    else if (!phoneOk(form.phone)) e.phone = "Enter a valid phone.";
     if (!form.countryCode) e.country = "Country is required.";
     if (!form.stateCode) e.state = "State / Region is required.";
     if (!form.address.trim()) e.address = "Billing address is required.";
@@ -229,7 +227,7 @@ function CustomerFormPage({ initial, onCancel, onSave }) {
 
           <div>
             <label className="mb-1 block text-xs font-medium text-gray-700">
-              Phone *
+              Phone (optional)
             </label>
             <input
               className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${errors.phone ? "border-red-400" : "border-gray-300"}`}
@@ -564,16 +562,12 @@ export default function Customers() {
     fetchCustomers();
   }, [fetchCustomers]);
 
-  useEffect(() => {
-    if (mode === "detail" && selectedCustomerId) {
-      setInvoices((prev) => ({
-        ...prev,
-        pagination: { ...prev.pagination, currentPage: 1 },
-        data: [],
-      }));
-      fetchCustomerInvoices({ page: 1 });
-    }
-  }, [mode, selectedCustomerId, fetchCustomerInvoices]);
+useEffect(() => {
+  if (mode === "detail" && selectedCustomerId) {
+    fetchCustomerInvoices();
+  }
+}, [mode, selectedCustomerId, fetchCustomerInvoices]);
+
 
   useEffect(() => {
     if (selectedCustomerId && mode === "detail" && detailTab === "history") {
@@ -581,20 +575,19 @@ export default function Customers() {
     }
   }, [selectedCustomerId, mode, detailTab, fetchCustomerInvoices]);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (mode === "list") {
-        setPagination((prev) => ({ ...prev, currentPage: 1 }));
-      } else if (mode === "detail" && detailTab === "history") {
-        setInvoices((prev) => ({
-          ...prev,
-          pagination: { ...prev.pagination, currentPage: 1 },
-        }));
-      }
-    }, 500);
+useEffect(() => {
+  if (mode === "list") {
+    setPagination(prev => ({ ...prev, currentPage: 1 }));
+    fetchCustomers();
+  }
 
-    return () => clearTimeout(timer);
-  }, [q, mode, detailTab]);
+  if (mode === "detail" && detailTab === "history") {
+    fetchCustomerInvoices({
+      page: 1,
+      page_size: invoices.pagination.pageSize,
+    });
+  }
+}, [q]);
 
   const selectedCustomer = useMemo(
     () =>
@@ -639,40 +632,48 @@ export default function Customers() {
   }
 
   async function handleDeleteCustomer(c) {
-    if (!window.confirm("Delete this customer?")) return;
+  if (!window.confirm("Delete this customer?")) return;
 
-    setSuccess("");
-    try {
-      if (c.id && typeof c.id === "number") {
-        await deleteCustomer(c.id);
-        try {
-          await addCustomerHistory(c.id, "deleted", {
-            personName: c.personName,
-          });
-        } catch {}
-      }
+  setSuccess("");
+  try {
+    if (c.id && typeof c.id === "number") {
+      // Delete the customer (backend will handle history)
+      await deleteCustomer(c.id);
+      
+      // Remove the history creation attempt from frontend
+      // Backend already created it in perform_destroy
+    }
+    setList((prev) =>
+      Array.isArray(prev) ? prev.filter((x) => x.id !== c.id) : []
+    );
+    setSelectedCustomerId(null);
+    setMode("list");
+    setSuccess("Customer deleted successfully.");
+    setTimeout(() => {
+      setSuccess("");
+    }, 3000);
+  } catch (err) {
+    console.error("Failed to delete customer:", err);
+    
+    // Check if it's the history error specifically
+    if (err.response && err.response.status === 400) {
+      // Customer was deleted but history failed
+      console.warn("Customer deleted, but history entry failed:", err.message);
       setList((prev) =>
         Array.isArray(prev) ? prev.filter((x) => x.id !== c.id) : []
       );
       setSelectedCustomerId(null);
       setMode("list");
-      setSuccess("Customer deleted successfully.");
+      setSuccess("Customer deleted (some history data may be missing).");
       setTimeout(() => {
         setSuccess("");
       }, 3000);
-    } catch (err) {
-      console.warn(
-        "Delete failed on server, removing locally",
-        err?.message || err
-      );
-      setList((prev) =>
-        Array.isArray(prev) ? prev.filter((x) => x.id !== c.id) : []
-      );
-      setSelectedCustomerId(null);
-      setMode("list");
-      setSuccess("Customer deleted locally.");
+    } else {
+      // Actual deletion error
+      alert("Failed to delete customer. Please try again.");
     }
   }
+}
 
   function downloadHistoryExcel() {
     if (!selectedCustomer || invoices.data.length === 0) return;

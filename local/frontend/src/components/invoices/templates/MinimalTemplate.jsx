@@ -10,7 +10,8 @@ function MinimalTemplate({
   fmt = (v) => v,
   logo = null,
   previewOpen = false,
-  rupeesInWords
+  rupeesInWords,
+  paymentInfo = { paid_amount: 0, outstanding_amount: 0 }
 }) {
   const taxTypes = data.taxTypes || {};
   const cgstTotal = perLineTax.reduce((s, t) => s + t.cgst, 0);
@@ -181,15 +182,17 @@ function MinimalTemplate({
       <div className="sheet-wrapper">
         <div className="paper">
           <div className="header">
-            <div className="flex items-start gap-4">
+            <div className="flex items-start gap-4 flex-1">
               {logo && (
-                <div className="logo-box w-12 h-12 rounded-lg overflow-hidden flex items-center justify-center bg-white">
+                <div className="logo-box w-12 h-12 rounded-lg overflow-hidden flex items-center justify-center bg-white flex-shrink-0">
                   <img src={logo} alt="logo" className="w-full h-full object-contain" />
                 </div>
               )}
-              <div>
+              <div style={{ flex: 1 }}>
                 <div className="company-name">{profile?.fullName || profile?.company || "Your Company"}</div>
                 <div className="text-sm text-gray-500 mt-1">{profile?.address || "Address line 1\nAddress line 2"}</div>
+                {profile?.email && <div className="text-sm text-gray-500 mt-1">{profile.email}</div>}
+                {profile?.phone && <div className="text-sm text-gray-500 mt-1">{profile.phone}</div>}
                 {profile?.gstin && <div className="text-sm text-gray-500 mt-1">GSTIN: {profile.gstin}</div>}
               </div>
             </div>
@@ -320,9 +323,24 @@ function MinimalTemplate({
                 {(Number(data.shipping) || 0) > 0 && <div className="row"><div className="text-sm">Shipping</div><div>{fmt(Number(data.shipping) || 0, data.currency)}</div></div>}
                 <div className="row"><div className="text-sm">Discount</div><div>-{fmt(discountAmt, data.currency)}</div></div>
                 <div className="row total"><div>Total</div><div>{fmt(total, data.currency)}</div></div>
-                <div className="mt-3 text-right font-semibold">
-                  Balance Due <div className="text-lg">{fmt(total, data.currency)}</div>
-                </div>
+                {paymentInfo?.paid_amount > 0 && (
+                  <div className="mt-3 text-right font-semibold">
+                    Payment Made <div className="text-lg">(-) {fmt(paymentInfo.paid_amount, data.currency)}</div>
+                  </div>
+                )}
+                {paymentInfo?.outstanding_amount > 0 ? (
+                  <div className="mt-3 text-right font-semibold">
+                    Balance Due <div className="text-lg">{fmt(paymentInfo.outstanding_amount, data.currency)}</div>
+                  </div>
+                ) : paymentInfo?.paid_amount > 0 ? (
+                  <div className="mt-3 text-right font-semibold">
+                    Balance Due <div className="text-lg">{fmt(0, data.currency)}</div>
+                  </div>
+                ) : (
+                  <div className="mt-3 text-right font-semibold">
+                    Balance Due <div className="text-lg">{fmt(total, data.currency)}</div>
+                  </div>
+                )}
               </div>
 
               <div className="signature-box">

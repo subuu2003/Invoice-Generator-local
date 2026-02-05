@@ -189,6 +189,7 @@ class Invoice(models.Model):
 
 class InvoiceItem(models.Model):
     invoice = models.ForeignKey(Invoice, related_name="items", on_delete=models.CASCADE)
+    name = models.CharField(max_length=255, blank=True)
     description = models.CharField(max_length=255)
     quantity = models.PositiveIntegerField(default=1)
     price = models.DecimalField(max_digits=12, decimal_places=2)
@@ -209,8 +210,13 @@ class InvoiceItem(models.Model):
 # History / Audit / Payments / Attachments
 # -------------------------
 class CustomerHistory(models.Model):
+    # Change from CASCADE to SET_NULL and allow null/blank
     customer = models.ForeignKey(
-        Customer, on_delete=models.CASCADE, related_name="histories"
+        Customer, 
+        on_delete=models.SET_NULL,  # Changed from CASCADE
+        null=True,                   # Add this
+        blank=True,                  # Add this
+        related_name="histories"
     )
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
     action_type = models.CharField(max_length=100)
@@ -224,7 +230,6 @@ class CustomerHistory(models.Model):
             models.Index(fields=["user"]),
             models.Index(fields=["action_type"]),
         ]
-
 
 class InvoiceHistory(models.Model):
     # previously: invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE)
@@ -386,3 +391,30 @@ class TaxGroup(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.rate}%)"
+
+
+# ============================================
+# HYBRID INVOICE NUMBER SETTINGS MODEL
+# ============================================
+
+class InvoiceNumberSettings(models.Model):
+    """Stores invoice numbering preferences for each user"""
+    user = models.OneToOneField(User, on_delete=models.CASCADE)
+    
+    # Modes
+    auto_generate = models.BooleanField(default=True)
+    manual_mode = models.BooleanField(default=False)
+    
+    # Numbering configuration
+    prefix = models.CharField(max_length=50, default="INV-")
+    next_number = models.IntegerField(default=1)
+    
+    # Timestamp
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    def formatted_next(self, pad=6):
+        """Returns the next invoice number formatted with prefix and padding"""
+        return f"{self.prefix}{str(self.next_number).zfill(pad)}"
+    
+    def __str__(self):
+        return f"{self.user.username} → {self.formatted_next()}"

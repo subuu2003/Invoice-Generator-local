@@ -13,7 +13,8 @@ export default function ModernBWTemplate({
   fmt = (v) => v,
   logo = null,
   previewOpen = false,
-  rupeesInWords
+  rupeesInWords,
+  paymentInfo = { paid_amount: 0, outstanding_amount: 0 }
 }) {
   // Normalize profile to avoid null dereference
   const prof = profile || {};
@@ -110,11 +111,7 @@ export default function ModernBWTemplate({
                 <div className="logo">
                   <img src={logo} alt="logo" style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }} />
                 </div>
-              ) : (
-                <div className="logo" style={{ fontWeight: 700, color: "#666" }}>
-                  {(prof.company || prof.fullName || "YC").slice(0, 2).toUpperCase()}
-                </div>
-              )}
+              ) : null}
 
               <div>
                 <div className="company">{prof.fullName || prof.company || "Your Company"}</div>
@@ -385,10 +382,28 @@ export default function ModernBWTemplate({
                   <div>{fmt(total, data.currency)}</div>
                 </div>
 
-                <div style={{ marginTop: 12, textAlign: "right" }}>
-                  <div style={{ fontSize: 12, color: "#444" }}>Balance Due</div>
-                  <div style={{ fontWeight: 900, fontSize: 20 }}>{fmt(total, data.currency)}</div>
-                </div>
+                {paymentInfo?.paid_amount > 0 && (
+                  <div style={{ marginTop: 12, textAlign: "right" }}>
+                    <div style={{ fontSize: 12, color: "#444" }}>Payment Made</div>
+                    <div style={{ fontWeight: 900, fontSize: 20 }}>(-) {fmt(paymentInfo.paid_amount, data.currency)}</div>
+                  </div>
+                )}
+                {paymentInfo?.outstanding_amount > 0 ? (
+                  <div style={{ marginTop: 12, textAlign: "right" }}>
+                    <div style={{ fontSize: 12, color: "#444" }}>Balance Due</div>
+                    <div style={{ fontWeight: 900, fontSize: 20 }}>{fmt(paymentInfo.outstanding_amount, data.currency)}</div>
+                  </div>
+                ) : paymentInfo?.paid_amount > 0 ? (
+                  <div style={{ marginTop: 12, textAlign: "right" }}>
+                    <div style={{ fontSize: 12, color: "#444" }}>Balance Due</div>
+                    <div style={{ fontWeight: 900, fontSize: 20 }}>{fmt(0, data.currency)}</div>
+                  </div>
+                ) : (
+                  <div style={{ marginTop: 12, textAlign: "right" }}>
+                    <div style={{ fontSize: 12, color: "#444" }}>Balance Due</div>
+                    <div style={{ fontWeight: 900, fontSize: 20 }}>{fmt(total, data.currency)}</div>
+                  </div>
+                )}
               </div>
 
               <div style={{ textAlign: "center", marginTop: 12 }}>

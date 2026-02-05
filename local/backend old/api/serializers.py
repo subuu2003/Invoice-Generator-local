@@ -15,6 +15,7 @@ from .models import (
     Attachment,
     AuditLog,
     TaxGroup,
+    InvoiceNumberSettings,
 )
 
 # Import module-level helper for recompute (avoid circular import pitfalls)
@@ -62,6 +63,20 @@ class ProfileSerializer(serializers.ModelSerializer):
             "logo",
             # custom tax slabs saved in profile
             "taxGroups",
+        ]
+
+
+# -------------------------
+# INVOICE NUMBER SETTINGS
+# -------------------------
+class InvoiceNumberSettingsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = InvoiceNumberSettings
+        fields = [
+            "auto_generate",
+            "manual_mode",
+            "prefix",
+            "next_number",
         ]
 
 
@@ -128,6 +143,7 @@ class InvoiceItemSerializer(serializers.ModelSerializer):
         model = InvoiceItem
         fields = [
             "id",
+            "name",
             "description",
             "quantity",
             "price",
@@ -332,6 +348,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
         for item in items_data:
             InvoiceItem.objects.create(
                 invoice=invoice,
+                name=item.get("name") or "",
                 description=item.get("description", "") or "",
                 quantity=item.get("quantity") or 0,
                 price=item.get("price") or 0,
@@ -385,6 +402,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
                 item_id = item.get("id", None)
                 if item_id and item_id in existing_items:
                     obj = existing_items[item_id]
+                    obj.name = item.get("name", obj.name)
                     obj.description = item.get("description", obj.description)
                     obj.quantity = item.get("quantity", obj.quantity)
                     obj.price = item.get("price", obj.price)
@@ -398,6 +416,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
                 else:
                     InvoiceItem.objects.create(
                         invoice=instance,
+                        name=item.get("name") or "",
                         description=item.get("description", "") or "",
                         quantity=item.get("quantity") or 0,
                         price=item.get("price") or 0,

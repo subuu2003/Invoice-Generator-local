@@ -1,7 +1,7 @@
 // src/pages/RecordPayment.jsx
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { FiDollarSign, FiCalendar, FiCreditCard, FiFileText, FiUpload, FiX, FiSave } from "react-icons/fi";
+import { FiDollarSign, FiCalendar, FiCreditCard, FiFileText, FiUpload, FiX, FiSave, FiCheckCircle } from "react-icons/fi";
 
 import TopBar from "../components/TopBar";
 import Sidebar from "../components/Sidebar";
@@ -30,6 +30,7 @@ export default function RecordPaymentPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState(false);
 
   const [form, setForm] = useState({
     amount: "",
@@ -134,12 +135,14 @@ export default function RecordPaymentPage() {
 
       await api.post("/payments/", fd);
       
-      // success: reload invoice
-      await loadInvoice(invoiceId);
+      // Show success message for a moment
+      setSuccess(true);
       
-      // Show success message
-      alert("Payment recorded successfully!");
-      nav(`/invoice/${invoice.id}`);
+      // Wait 1 second then redirect to history page with invoice in split view
+      setTimeout(() => {
+        nav(`/history?view=split&invoice=${invoice.id}&payment_recorded=true`);
+      }, 1000);
+      
     } catch (e) {
       console.error("Payment error:", e);
       const msg =
@@ -148,9 +151,57 @@ export default function RecordPaymentPage() {
         e?.message ||
         "Failed to record payment. Please try again.";
       setError(msg);
-    } finally {
       setSaving(false);
     }
+  }
+
+  // Success view
+  if (success) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
+        <TopBar
+          menuOpen={sidebarOpen}
+          onHamburger={() => setSidebarOpen((s) => !s)}
+          rightSlot={
+            <AvatarMenu
+              profile={profile}
+              onEdit={() => nav("/profile")}
+              onHistory={() => nav("/history")}
+              onLogout={() => {
+                logoutLocal();
+                nav("/signin");
+              }}
+            />
+          }
+          showSearch={false}
+        />
+        <Sidebar open={sidebarOpen} setOpen={setSidebarOpen} />
+        <main className="pt-20 md:pl-64 px-4 md:px-6 pb-12">
+          <div className="max-w-4xl mx-auto">
+            <div className="rounded-2xl border border-gray-200 bg-white p-8 md:p-12 shadow-lg text-center">
+              <div className="w-16 h-16 mx-auto mb-6 rounded-full bg-green-100 flex items-center justify-center">
+                <FiCheckCircle className="w-8 h-8 text-green-600" />
+              </div>
+              <h2 className="text-2xl font-bold text-gray-800 mb-3">
+                Payment Recorded Successfully!
+              </h2>
+              <p className="text-gray-600 mb-6">
+                Payment of {fmt(Number(form.amount) || 0, invoice?.currency || "INR")} has been recorded for invoice #{invoice?.invoice_number || invoice?.number || invoice?.id}
+              </p>
+              <div className="animate-pulse text-sm text-gray-500 mb-8">
+                Redirecting to invoice...
+              </div>
+              <button
+                onClick={() => nav(`/history?view=split&invoice=${invoice.id}`)}
+                className="px-5 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 rounded-xl transition-all duration-200"
+              >
+                Go to Invoice Now
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
   }
 
   if (loading) {
@@ -248,10 +299,16 @@ export default function RecordPaymentPage() {
               </h1>
               <p className="mt-1 text-sm text-gray-600">
                 Add payment details for invoice #{invoice?.invoice_number || invoice?.number || invoice?.id}
+                <button
+                  onClick={() => nav(`/history?view=split&invoice=${invoice.id}`)}
+                  className="ml-3 text-xs text-blue-600 hover:text-blue-700 hover:underline"
+                >
+                  (View Invoice in History)
+                </button>
               </p>
             </div>
             <button
-              onClick={() => nav(`/invoice/${invoiceId}`)}
+              onClick={() => nav(`/history?view=split&invoice=${invoiceId}`)}
               className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors duration-200 flex items-center gap-2"
             >
               <FiX className="w-4 h-4" /> Back to Invoice
@@ -448,7 +505,7 @@ export default function RecordPaymentPage() {
                 <div className="md:col-span-2 flex justify-end gap-3 pt-4 border-t border-gray-200">
                   <button
                     type="button"
-                    onClick={() => nav(`/invoice/${invoiceId}`)}
+                    onClick={() => nav(`/history?view=split&invoice=${invoiceId}`)}
                     className="px-4 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors duration-200 flex items-center gap-2"
                     disabled={saving}
                   >
@@ -465,14 +522,17 @@ export default function RecordPaymentPage() {
                 </div>
               </div>
             </form>
-          </div>
 
-          {/* Help Text */}
-          <div className="mt-4 text-sm text-gray-500">
-            <p>* Required fields. Payment will update the invoice status automatically.</p>
+            {/* Help Text */}
+            <div className="mt-6 pt-4 border-t border-gray-200">
+              <p className="text-sm text-gray-500">
+                After recording payment, you'll be redirected to view the updated invoice in History page.
+              </p>
+            </div>
           </div>
         </div>
       </main>
     </div>
   );
+  
 }

@@ -78,11 +78,11 @@ export default function Sidebar({ open, setOpen }) {
         {/* BRANDING HEADER */}
         <div className="flex items-center justify-between px-4 h-[56px] bg-gradient-to-r from-blue-600 to-blue-700 border-b border-white/10">
           <div className="flex items-center gap-3">
-            <div className="relative flex h-9 w-9 items-center justify-center rounded-lg bg-white shadow-md overflow-hidden">
+            <div className="relative flex h-8 w-8 items-center justify-center rounded-sm bg-white shadow-md overflow-hidden">
               <img
                 src="/logo.png"
                 alt="Di Invoice"
-                className="h-full w-full object-contain p-1"
+                // className="h-full w-full object-contain p-1"
                 onError={(e) => {
                   e.currentTarget.style.display = "none";
                   e.currentTarget.parentElement.innerHTML = `

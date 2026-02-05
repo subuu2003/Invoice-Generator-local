@@ -63,17 +63,22 @@ export const usePagination = (endpoint, initialParams = {}) => {
     fetchData();
   }, [fetchData]);
 
-  const handlePageChange = (newPage) => {
-    setPagination(prev => ({ ...prev, currentPage: newPage }));
-  };
+const handlePageChange = (newPage) => {
+  setPagination(prev => ({ ...prev, currentPage: newPage }));
+  fetchData(newPage, pagination.pageSize);
+};
 
-  const handlePageSizeChange = (newPageSize) => {
-    setPagination(prev => ({ 
-      ...prev, 
-      pageSize: newPageSize,
-      currentPage: 1 // Reset to first page when changing page size
-    }));
-  };
+const handlePageSizeChange = (newPageSize) => {
+  setPagination(prev => ({
+    ...prev,
+    pageSize: newPageSize,
+    currentPage: 1
+  }));
+
+  fetchData(1, newPageSize);
+};
+
+
 
   const updateFilters = (newFilters) => {
     setFilters(prev => ({ ...prev, ...newFilters }));

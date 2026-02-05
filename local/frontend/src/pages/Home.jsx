@@ -1,5 +1,6 @@
 // src/pages/Home.jsx
 import React, { useEffect, useMemo, useState, useRef } from "react";
+import { BASE_URL } from "../config"; 
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -745,8 +746,8 @@ export default function Home() {
                                         )}
                                         <button
                                           className="px-3 py-1 text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors duration-200"
-                                          onClick={() => nav(`/invoice/${inv.id}`)}
-                                        >
+onClick={() => nav(`/history?view=split&invoice=${inv.id}`)}
+>
                                           View
                                         </button>
                                       </div>
@@ -791,8 +792,7 @@ export default function Home() {
                                   <td className="py-3 px-4">
                                     <button
                                       className="px-3 py-1 text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors duration-200"
-                                      onClick={() => nav(`/invoice/${inv.id}`)}
-                                    >
+onClick={() => nav(`/history?view=split&invoice=${inv.id}`)}>
                                       View
                                     </button>
                                   </td>
@@ -1145,9 +1145,44 @@ export default function Home() {
                   <div className="mt-4 md:mt-6 p-3 md:p-4 rounded-xl bg-gradient-to-r from-purple-600 to-purple-700 text-white">
                     <h3 className="font-bold text-sm md:text-base mb-2">Unlock All Premium Features</h3>
                     <p className="text-xs md:text-sm text-purple-100 mb-3">Get advanced analytics, forecasting, and more</p>
-                    <button className="w-full py-2 text-sm font-medium bg-white text-purple-700 rounded-lg hover:bg-purple-50 transition-colors duration-200">
-                      Upgrade Now
-                    </button>
+                    <button
+  onClick={async () => {
+  try {
+    const res = await fetch(
+      `${BASE_URL}api/payments/premium/pay/`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("auth:token")}`,
+          "Content-Type": "application/json",
+        },
+      }
+    );
+
+    const data = await res.json();
+
+    console.log("Premium payment response:", data); // 👈 IMPORTANT
+
+    const redirectUrl =
+      data?.data?.instrumentResponse?.redirectInfo?.url;
+
+    if (!redirectUrl) {
+      alert("PhonePe did not return redirect URL");
+      return;
+    }
+
+    window.location.href = redirectUrl;
+  } catch (err) {
+    console.error(err);
+    alert("Unable to start premium payment");
+  }
+}}
+
+  className="w-full py-2 text-sm font-medium bg-white text-purple-700 rounded-lg hover:bg-purple-50"
+>
+  Buy Premium (Test ₹199)
+</button>
+
                   </div>
                 </div>
 

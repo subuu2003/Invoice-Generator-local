@@ -39,11 +39,15 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     # 3rd-party apps
-    "rest_framework",
+    "rest_framework",   
     "rest_framework_simplejwt",
     "corsheaders",
     # Your app(s)
     "api.apps.ApiConfig",
+
+    "payments.apps.PaymentsConfig",
+
+    "storages",
 ]
 
 MIDDLEWARE = [
@@ -114,14 +118,6 @@ TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
 
-# Static files (CSS, JavaScript, Images)
-STATIC_URL = "static/"
-# useful in some docker/prod setups
-STATIC_ROOT = BASE_DIR / "staticfiles"
-
-# Media files (uploads)
-MEDIA_ROOT = BASE_DIR / "media"
-MEDIA_URL = "/media/"
 
 # REST framework + JWT configuration
 REST_FRAMEWORK = {
@@ -281,13 +277,67 @@ CELERY_RESULT_BACKEND = os.getenv(
     "CELERY_RESULT_BACKEND", CELERY_BROKER_URL or ""
 )
 
+# =====================================================
+# DIGITALOCEAN SPACES STORAGE (PRODUCTION READY)
+# =====================================================
+
+ALWAYS_UPLOAD_FILES_TO_AWS = os.getenv("ALWAYS_UPLOAD_FILES_TO_AWS", "False") == "True"
+
+AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID")
+AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY")
+AWS_STORAGE_BUCKET_NAME = os.getenv("AWS_STORAGE_BUCKET_NAME")
+AWS_S3_ENDPOINT_URL = os.getenv("AWS_S3_ENDPOINT_URL")
+AWS_S3_REGION_NAME = os.getenv("AWS_S3_REGION_NAME")
+
+AWS_S3_OBJECT_PARAMETERS = {
+    "CacheControl": "max-age=86400",
+}
+
+AWS_DEFAULT_ACL = "public-read"
+AWS_QUERYSTRING_AUTH = False
+AWS_S3_FILE_OVERWRITE = False
+AWS_S3_VERIFY = False
+AWS_S3_ADDRESSING_STYLE = "virtual"
+AWS_S3_SIGNATURE_VERSION = "s3v4"
+
+if ALWAYS_UPLOAD_FILES_TO_AWS:
+
+    MEDIA_URL = f"https://{AWS_STORAGE_BUCKET_NAME}.sgp1.digitaloceanspaces.com/edrcontainer1/media/"
+    STATIC_URL = f"https://{AWS_STORAGE_BUCKET_NAME}.sgp1.digitaloceanspaces.com/edrcontainer1/static/"
+
+    STORAGES = {
+        "default": {
+            "BACKEND": "my_backend.storage.MediaStorage",
+        },
+        "staticfiles": {
+            "BACKEND": "my_backend.storage.StaticStorage",
+        },
+    }
+
+else:
+    # fallback local storage (dev)
+    STATIC_URL = "/static/"
+    STATIC_ROOT = BASE_DIR / "staticfiles"
+
+    MEDIA_URL = "/media/"
+    MEDIA_ROOT = BASE_DIR / "media"
+
+    STORAGES = {
+        "default": {
+            "BACKEND": "django.core.files.storage.FileSystemStorage",
+        },
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+        },
+    }
+
+
+
+
 # -----------------------
-# S3 / storage (optional)
+# PhonePe (Sandbox)
 # -----------------------
-if os.getenv("USE_S3", "False") == "True":
-    DEFAULT_FILE_STORAGE = "storages.backends.s3boto3.S3Boto3Storage"
-    AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID", "")
-    AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY", "")
-    AWS_STORAGE_BUCKET_NAME = os.getenv("AWS_STORAGE_BUCKET_NAME", "")
-    AWS_S3_REGION_NAME = os.getenv("AWS_S3_REGION_NAME", "")
-    AWS_S3_CUSTOM_DOMAIN = os.getenv("AWS_S3_CUSTOM_DOMAIN", None)
+PHONEPE_CLIENT_ID = os.getenv("PHONEPE_CLIENT_ID")
+PHONEPE_CLIENT_SECRET = os.getenv("PHONEPE_CLIENT_SECRET")
+PHONEPE_CLIENT_VERSION = os.getenv("PHONEPE_CLIENT_VERSION")
+PHONEPE_BASE_URL = os.getenv("PHONEPE_BASE_URL")
